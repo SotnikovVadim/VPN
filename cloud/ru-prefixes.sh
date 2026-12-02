@@ -46,10 +46,17 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 FILE=
 # fetch <max-time> <url>  ->  leaves the local path in $FILE, or clears it
+#
+# --speed-time/--speed-limit is what makes this survivable: the mirrors are known
+# to open a connection, transfer a few hundred KB, then stall forever. Without a
+# stall threshold --max-time is the only backstop, so one dead connection burns the
+# whole budget (observed 2026-12-02: RIPE hung at 274 KB for 20 minutes). Abort
+# anything under 5 KB/s for 30 s and let --retry open a fresh connection.
 fetch() {
   local t=$1 u=$2
   FILE="$TMP/$(basename "$u")"
-  if curl -fsS --retry 2 --max-time "$t" -o "$FILE" "$u"; then
+  if curl -fsS --retry 3 --retry-delay 5 --connect-timeout 15 \
+       --speed-limit 5120 --speed-time 30 --max-time "$t" -o "$FILE" "$u"; then
     printf 'fetch ok: %s (%s lines, %s RU records)\n' "$u" "$(wc -l < "$FILE")" \
       "$(awk -F'|' '$2 == "RU" && $3 == "ipv4"' "$FILE" | wc -l)"
     return 0
