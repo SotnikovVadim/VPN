@@ -175,9 +175,12 @@ info "xl2tpd.service: $(systemctl is-active xl2tpd.service 2>&1)"
 # this - leaves the unit "active" and every other check green, and the only trace is one
 # journal line. Hence: assert the conn is loaded, and assert nothing was rejected.
 info "SAs: $(ipsec briefstatus 2>&1 | grep -oE 'IKE SAs: .*|IPsec SAs: .*' | tr '\n' ' ')"
-ipsec status 2>&1 | grep -c '^"ikev2-cp"' | { read -r n
-  [ "${n:-0}" -gt 0 ] && pass "conn ikev2-cp loaded in pluto ($n lines)" ||
-    fail "conn ikev2-cp is NOT loaded - clients cannot authenticate"; }
+# Read via command substitution, not `... | { read n; }`: a brace group after a pipe runs
+# in a subshell, so its ok/bad increments were discarded — a dead conn printed FAIL while
+# the summary still reported 0 failed.
+n=$(ipsec status 2>&1 | grep -c '^"ikev2-cp"')
+[ "${n:-0}" -gt 0 ] && pass "conn ikev2-cp loaded in pluto ($n lines)" ||
+  fail "conn ikev2-cp is NOT loaded - clients cannot authenticate"
 since=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value ipsec.service 2>/dev/null)" \
         '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
 rej=$(journalctl -u ipsec ${since:+--since "$since"} --no-pager 2>/dev/null | grep -c \
