@@ -99,13 +99,19 @@ ensure_sysctl() {
 ensure_routes() {
   local desired="$DIR/lists/ru-prefixes.list"
   local batch="$DIR/lists/ru-routes.batch"
-  : > "$batch"
+  # Written to a temporary name and renamed, never rewritten in place. ru-prefixes.sh
+  # calls "apply.sh routes" while the boot unit or a manual run can be reading the same
+  # file, and a reader that meets a half-written line hands "ip -batch" something like
+  # "route replace 155.212.248.0/" - which is the "Invalid prefix for given prefix
+  # length" seen three times on 2026-12-02, with the routes themselves perfectly valid.
+  local tmp="$batch.tmp.$$"
+  : > "$tmp"
 
   if [ -s "$desired" ]; then
     awk -v gw="$GW" -v dev="$DEV" -v src="$SRC" -v t="$TABLE" '
       /^[[:space:]]*#/ || !NF {next}
       {printf "route replace %s via %s dev %s src %s table %s\n", $1, gw, dev, src, t}' \
-      "$desired" > "$batch"
+      "$desired" > "$tmp"
   else
     log "no RU prefix list yet, skipping direct routes"
   fi
@@ -118,7 +124,7 @@ ensure_routes() {
   grep -hvE '^[[:space:]]*(#|$)' "$DIR/always-wg.list" 2>/dev/null |
     sed -e 's/[[:space:]]*$//' -e '/^$/d' | sort -u > "$aw" || : > "$aw"
   awk -v i="$WG_IF" -v t="$TABLE" '{printf "route replace %s dev %s table %s\n", $1, i, t}' \
-    "$aw" >> "$batch"
+    "$aw" >> "$tmp"
 
   # remove tunnel routes whose always-wg entry disappeared
   if [ -f "$DIR/lists/always.applied" ]; then
@@ -127,6 +133,8 @@ ensure_routes() {
     done
   fi
   cp "$aw" "$DIR/lists/always.applied"
+
+  mv -f "$tmp" "$batch"
 
   # each line already carries the object name ("route replace <cidr> ..."), which
   # is the exact form "ip -batch" wants - the leading "ip" is the only thing it
