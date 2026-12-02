@@ -2,8 +2,8 @@
 # Verification for the cloud.ru chain node. Read-only unless invoked as
 # "failclose", which deliberately breaks the tunnel for a few seconds to prove
 # that fail-close works. Run from the workstation:
-#   ssh -p 38573 vadim@192.144.14.239 'sudo -n bash -s' < scripts/verify.sh
-#   ssh -p 38573 vadim@192.144.14.239 'sudo -n bash -s failclose' < scripts/verify.sh
+#   ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh
+#   ssh cloud.ru 'sudo -n bash -s failclose' < scripts/verify.sh
 set -uo pipefail
 
 P=${1:-all}
@@ -28,7 +28,16 @@ expect() {
   fi
 }
 
-route_of() { ip route get "$2" from "$1" 2>&1; }
+# A client packet is simulated as forwarded traffic: the pool address is not
+# local on this host, so "ip route get X from <pool>" only works with an iif.
+route_of() { ip route get "$2" from "$1" iif "$DEV" 2>&1; }
+
+# pipefail makes "ip -o route show table $TABLE | grep -q" lie on a large table:
+# grep -q stops at the first match, ip takes SIGPIPE, the pipeline reports failure.
+# grep -c consumes everything and cannot.
+default_present() {
+  [ "$(ip -o route show table "$TABLE" 2>/dev/null | grep -c '^default ')" -gt 0 ]
+}
 
 FOREIGN_SAMPLES="13.107.42.14 93.184.215.14"            # LinkedIn, example.com
 RU_SAMPLES="5.255.255.5 77.88.55.242 185.32.187.114"   # Yandex DNS, RTRD, VK
@@ -37,7 +46,12 @@ CLIENT=192.168.43.10                                    # first IKEv2/XAuth pool
 
 head_ "WireGuard tunnel"
 expect "wg0 exists" "wg0" ip -o link show "$WG_IF"
-expect "wg0 is UP" "state UP" ip -o link show "$WG_IF"
+# WG reports "state UNKNOWN"; only the <...> flags say whether it is admin-up
+if ip -o link show "$WG_IF" 2>/dev/null | grep -qE '<[^>]*\bUP\b'; then
+  pass "wg0 is admin-up"
+else
+  fail "wg0 is not admin-up: $(ip -o link show "$WG_IF" 2>&1 | cut -c1-80)"
+fi
 hs=$(wg show "$WG_IF" latest-handshakes 2>/dev/null | awk '{print $2}' | head -1)
 if [ -n "${hs:-}" ] && [ "$hs" != "0" ]; then
   age=$(( $(date +%s) - hs ))
@@ -66,22 +80,31 @@ head_ "Routing table $TABLE"
 n=$(ip -o route show table "$TABLE" 2>/dev/null | grep -c 'via')
 if [ "$n" -gt "$MIN_PREFIXES" ]; then pass "$n direct RU prefixes installed"
 else fail "only $n RU prefixes installed - ru-prefixes.sh has not populated them"; fi
-if ip -o route show table "$TABLE" 2>/dev/null | grep -q '^default'; then
+if default_present; then
   pass "default route present (tunnel considered healthy)"
   expect "default dev $WG_IF" "dev $WG_IF" \
     sh -c "ip -o route show table $TABLE | grep '^default'"
 else
   info "no default route -> fail-close is armed right now"
 fi
-if ip -o route show table main 2>/dev/null | grep -q "dev $WG_IF"; then
-  fail "main table leaked a $WG_IF route - this host would route its own traffic into the tunnel"
+# The transit /30 connected route in main is expected and required (wg-quick
+# creates it from "Address"); anything else pointing at wg0 would capture this
+# host's own traffic, including ssh.
+leak=$(ip -o route show table main 2>/dev/null | grep "dev $WG_IF" | grep -v "^$WG_NET " || true)
+if [ -n "$leak" ]; then
+  fail "main table leaked an unexpected $WG_IF route: $leak"
 else
-  pass "main table clean (no $WG_IF route)"
+  pass "main table carries only the transit $WG_NET connected route"
 fi
-expect "this host's own egress unchanged" "via $GW" ip route get 8.8.8.8
+if ip -o route show table main 2>/dev/null | grep -q "^default dev $WG_IF"; then
+  fail "main default route points at the tunnel - this host is hijacked"
+else
+  expect "main default still via $GW" "^default via $GW" sh -c "ip -o route show table main"
+fi
 
 head_ "Netfilter"
-expect "chain $NAT_CHAIN exists" "Chain $NAT_CHAIN" iptables -n -L FORWARD
+# "iptables -L FORWARD" does not name the chains it references, so query ours
+expect "chain $NAT_CHAIN exists" "Chain $NAT_CHAIN" iptables -n -L "$NAT_CHAIN"
 jump=$(iptables -S FORWARD 2>/dev/null | grep -n -- "-j $NAT_CHAIN" | cut -d: -f1 | head -1)
 drop=$(iptables -S FORWARD 2>/dev/null | grep -n -- "-j DROP" | tail -1 | cut -d: -f1)
 if [ -n "${jump:-}" ] && { [ -z "${drop:-}" ] || [ "$jump" -lt "$drop" ]; }; then
@@ -136,6 +159,40 @@ info "SAs now: $(ipsec statusall 2>/dev/null | grep -c '^ ')"
 info "modecfgdns: $(grep -h modecfgdns /etc/ipsec.conf /etc/ipsec.d/*.conf 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
 info "ms-dns: $(grep -h ms-dns /etc/ppp/options.xl2tpd 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
 
+# ------------------------------------------------------- transit / direct test --
+# A synthetic client: the pool address is bound to lo so this host can originate
+# from it, which puts the packet through exactly the same ip rule and table 100
+# lookup that a real IPsec client uses.
+TRANSIT=${TRANSIT:-192.168.43.253}
+if [ "$P" = all ] || [ "$P" = transit ]; then
+  head_ "Real traffic from a synthetic client ($TRANSIT)"
+  if ! ip addr add "$TRANSIT/32" dev lo 2>/dev/null; then
+    TRANSIT=
+    fail "could not bind $TRANSIT on lo - a real client may be holding it"
+  fi
+  if [ -n "$TRANSIT" ]; then
+    j=$(curl -s --max-time 20 --interface "$TRANSIT" 'http://ip-api.com/json/?fields=query,countryCode,asn' 2>/dev/null)
+    case "$j" in
+      *'"countryCode":"FI"'*) pass "foreign traffic exits in Finland: $j" ;;
+      *"$SRC"*)                fail "foreign traffic leaked straight out of cloud.ru: $j" ;;
+      *)                       fail "identity check empty (tunnel or egress broken): ${j:-no response}" ;;
+    esac
+    t=$(curl -s --max-time 20 --interface "$TRANSIT" https://1.1.1.1/cdn-cgi/trace 2>/dev/null)
+    info "cloudflare trace: $(printf '%s' "$t" | tr '\n' ' ' | cut -c1-100)"
+    code=$(curl -sI --max-time 25 --interface "$TRANSIT" -o /dev/null -w '%{http_code}' https://www.linkedin.com 2>/dev/null)
+    case "$code" in 2*|3*) pass "linkedin.com via tunnel -> HTTP $code" ;; *) fail "linkedin.com -> HTTP ${code:-none}" ;; esac
+
+    # the direct path is proven by absence: a RU destination must not touch wg0
+    pre=$(wg show "$WG_IF" transfer 2>/dev/null | awk '{print $2}' | head -1)
+    curl -s --max-time 20 --interface "$TRANSIT" -o /dev/null http://yandex.ru/ 2>/dev/null
+    post=$(wg show "$WG_IF" transfer 2>/dev/null | awk '{print $2}' | head -1)
+    d=$(( ${post:-0} - ${pre:-0} ))
+    [ "$d" -lt 1000 ] && pass "yandex.ru stayed direct (wg0 delta ${d} B)" ||
+      fail "yandex.ru moved $d bytes across wg0 - it is missing from the direct set"
+    ip addr del "$TRANSIT/32" dev lo 2>/dev/null
+  fi
+fi
+
 head_ "Summary"
 printf '  %d passed, %d failed\n' "$ok" "$bad"
 cat <<'CHECK'
@@ -155,7 +212,7 @@ if [ "$P" = "failclose" ]; then
   head_ "Fail-close drill (disruptive, self-restoring)"
   systemctl stop wg-quick@wg0.service
   /opt/vpn-chain/apply.sh check
-  ip -o route show table "$TABLE" 2>/dev/null | grep -q '^default' &&
+  default_present &&
     fail "default route survived a dead tunnel" || pass "default route withdrawn"
   r=$(route_of "$CLIENT" 13.107.42.14)
   printf '%s' "$r" | grep -qi 'unreachable' && pass "foreign traffic dies locally" ||
@@ -163,10 +220,23 @@ if [ "$P" = "failclose" ]; then
   r=$(route_of "$CLIENT" 5.255.255.5)
   printf '%s' "$r" | grep -q "via $GW" && pass "RU traffic still direct" ||
     fail "RU traffic broke while the tunnel was down: $r"
-  expect "ssh path intact" "via $GW" ip route get "$SRC" oif "$DEV"
+  # host-origin egress must survive: "$SRC" itself resolves to "local ... dev lo",
+  # so ask about a foreign address leaving through the public interface instead
+  expect "ssh path intact" "via $GW dev $DEV" ip route get 1.1.1.1 oif "$DEV"
   systemctl start wg-quick@wg0.service
-  sleep 8
-  /opt/vpn-chain/apply.sh check
-  ip -o route show table "$TABLE" 2>/dev/null | grep -q '^default' &&
-    pass "tunnel route restored" || fail "the tunnel did not come back"
+  # recovery is polled, not guessed: wg-quick has to recreate the link and the
+  # first handshake has to land before apply.sh check considers the tunnel healthy
+  restored=no
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 5
+    /opt/vpn-chain/apply.sh check
+    if default_present; then
+      restored=yes; break
+    fi
+  done
+  if [ "$restored" = yes ]; then
+    pass "tunnel route restored in $((i*5)) s"
+  else
+    fail "the tunnel did not come back in 40 s: link=$(ip -o link show "$WG_IF" 2>&1 | cut -c1-60) hs=$(wg show "$WG_IF" latest-handshakes 2>&1 | tr '\n' ' ')"
+  fi
 fi

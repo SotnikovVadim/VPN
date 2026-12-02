@@ -14,3 +14,7 @@ lists/
 # editor/os noise
 .DS_Store
 *.swp
+
+# local scratch for agent runs
+
+temp/

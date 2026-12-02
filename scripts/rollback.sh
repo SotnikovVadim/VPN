@@ -3,8 +3,8 @@
 # hwdsl2's rules, /etc/iptables.rules, ipsec.secrets and the CA stay as they
 # were, so after a rollback cloud.ru behaves exactly like before the chain.
 #
-#   ssh -p 38573 vadim@192.144.14.239 'sudo -n bash -s' < scripts/rollback.sh
-#   ssh -p 23674 vadim@2.29.96.88   'sudo -n bash -s' < scripts/rollback.sh
+#   ssh cloud.ru 'sudo -n bash -s' < scripts/rollback.sh
+#   ssh hetzner.com 'sudo -n bash -s' < scripts/rollback.sh
 #
 # ROLE=cloud|hetzner forces the target if both markers are somehow present.
 set -uo pipefail

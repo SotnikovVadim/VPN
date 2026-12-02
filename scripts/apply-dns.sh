@@ -9,7 +9,7 @@
 # Deliberately no local resolver on cloud.ru: host-origin queries would go out
 # directly (main table) and get poisoned, and we would inherit that cache.
 #
-#   ssh -p 38573 vadim@192.144.14.239 'sudo -n bash -s' < scripts/apply-dns.sh
+#   ssh cloud.ru 'sudo -n bash -s' < scripts/apply-dns.sh
 set -uo pipefail
 
 DNS="${1:-1.1.1.1 9.9.9.9}"
