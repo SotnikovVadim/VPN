@@ -1,0 +1,10 @@
+# Networks that must go straight out of cloud.ru even though the RIR country
+# code says otherwise. This is the fix for the known blind spot of the
+# CC=RU method: Russian hosting registered with a foreign CC never lands in
+# the generated list and would otherwise detour through the exit server
+# (extra latency, no functional breakage).
+#
+# One CIDR per line, # starts a comment. Applied by ru-prefixes.sh.
+#
+# The verify step fills this in from real observations, e.g.:
+# 5.181.0.0/16

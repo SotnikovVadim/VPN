@@ -1,0 +1,13 @@
+[Unit]
+Description=Policy routing for the chained VPN exit (cloud.ru)
+Wants=network-online.target ipsec.service
+After=network-online.target load-iptables-rules.service ipsec.service xl2tpd.service docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/vpn-chain/apply.sh ensure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

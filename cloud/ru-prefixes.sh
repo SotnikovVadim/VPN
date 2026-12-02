@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Builds the "goes direct from cloud.ru" prefix set (CC=RU in RIR delegation
+# stats) and installs it as the contents of routing table $TABLE.
+#
+# Delegation file layout, verified against the live files on 2026-12-02 - note it
+# does NOT match the published RIPE schema:
+#   RIR|CC|type|prefix|address_count|date|status      (count, not prefix length!)
+set -uo pipefail
+
+DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=params.conf
+. "$DIR/params.conf"
+
+LISTS="$DIR/lists"
+MIN_PREFIXES=5000          # sanity floor: a truncated download must never widen the tunnel
+SOURCES=(
+  "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest"
+  "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest"
+)
+
+mkdir -p "$LISTS"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+got=0
+for u in "${SOURCES[@]}"; do
+  f="$TMP/$(basename "$u")"
+  if curl -fsS --max-time 180 -o "$f" "$u"; then
+    got=$((got + 1))
+    printf 'fetch ok: %s (%s lines)\n' "$u" "$(wc -l < "$f")"
+  else
+    printf 'fetch FAILED: %s\n' "$u" >&2
+  fi
+done
+if [ "$got" -eq 0 ]; then
+  printf 'no source reachable - keeping the previous list, tunnel scope unchanged\n' >&2
+  exit 1
+fi
+
+# CC=RU records -> CIDR notation
+: > "$TMP/ru.raw"
+for f in "$TMP"/delegated-*; do
+  [ -f "$f" ] || continue
+  awk -F'|' '
+    function cnt2len(c,  l) { l = 32; while (c > 1) { c = c / 2; l-- } return l }
+    $3 == "ipv4" && $2 == "RU" && $4 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ &&
+    $5 + 0 > 0 && ($5 + 0) % 1 == 0 && and_ok($5) {
+      printf "%s/%d\n", $4, cnt2len($5 + 0)
+    }
+    function and_ok(c) { c = c + 0; while (c > 1) { if (c % 2) return 0; c = c / 2 } return 1 }
+  ' "$f" >> "$TMP/ru.raw"
+done
+
+grep -hvE '^[[:space:]]*(#|$)' "$DIR/ru-extra.list" 2>/dev/null > "$TMP/extra" || : > "$TMP/extra"
+grep -hvE '^[[:space:]]*(#|$)' "$DIR/always-wg.list" 2>/dev/null | sed -e 's/[[:space:]]*$//' \
+  > "$TMP/always" || : > "$TMP/always"
+
+sort -u "$TMP/ru.raw" "$TMP/extra" > "$TMP/all"
+
+# an always-wg entry must win over RU prefixes it contains, otherwise longest
+# prefix match would still send those /24s direct
+awk '
+  function ip2n(s,  a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
+  BEGIN {
+    na = 0
+    while ((getline line < AW) > 0) {
+      if (line ~ /^[[:space:]]*(#|$)/) continue
+      split(line, p, "/"); ab[na] = ip2n(p[1]); al[na] = (p[2] == "" ? 32 : p[2] + 0); na++
+    }
+    close(AW)
+  }
+  {
+    split($1, c, "/"); x = ip2n(c[1]); m = (c[2] == "" ? 32 : c[2] + 0)
+    for (j = 0; j < na; j++) {
+      if (m >= al[j]) { d = 2 ^ (32 - al[j]); if (int(ab[j] / d) == int(x / d)) next }
+    }
+    print $1
+  }
+' AW="$TMP/always" "$TMP/all" > "$LISTS/ru-prefixes.new"
+
+cnt=$(wc -l < "$LISTS/ru-prefixes.new")
+if [ "$cnt" -lt "$MIN_PREFIXES" ]; then
+  printf 'only %s prefixes parsed, expected >= %s - refusing to replace the list\n' \
+    "$cnt" "$MIN_PREFIXES" >&2
+  exit 1
+fi
+
+# drop routes that disappeared from the list (a stale direct route is a leak)
+if [ -f "$LISTS/ru.applied" ]; then
+  comm -23 <(sort -u "$LISTS/ru.applied") <(sort -u "$LISTS/ru-prefixes.new") > "$TMP/stale"
+  nstale=$(wc -l < "$TMP/stale")
+  while read -r r; do
+    [ -n "$r" ] && ip route del "$r" table "$TABLE" 2>/dev/null
+  done < "$TMP/stale"
+  printf 'removed %s stale direct routes\n' "$nstale"
+fi
+
+mv "$LISTS/ru-prefixes.new" "$LISTS/ru-prefixes.list"
+sort -u "$LISTS/ru-prefixes.list" > "$LISTS/ru.applied"
+printf 'installed %s prefixes into table %s\n' "$cnt" "$TABLE"
+
+"$DIR/apply.sh" routes

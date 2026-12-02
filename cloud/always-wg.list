@@ -1,0 +1,9 @@
+# Networks that must ALWAYS leave via the exit server, even if they show up as
+# CC=RU in the delegation stats. Entries here are subtracted from the generated
+# direct list by ru-prefixes.sh (a supernet here also wins over child /24s).
+#
+# One CIDR per line, # starts a comment.
+#
+# Typical use: your own home/hoffice IP when you want services hosted in RU to
+# still appear foreign to them.
+# 203.0.113.10/32

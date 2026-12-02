@@ -1,0 +1,6 @@
+[Unit]
+Description=Keep the VPN chain rules and tunnel route in sync (cloud.ru)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/vpn-chain/apply.sh check

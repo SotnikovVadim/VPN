@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh the RU prefix set used for direct routing
+
+[Service]
+Type=oneshot
+ExecStart=/opt/vpn-chain/ru-prefixes.sh
+TimeoutStartSec=600
