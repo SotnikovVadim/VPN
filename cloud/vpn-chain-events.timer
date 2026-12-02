@@ -1,0 +1,13 @@
+[Unit]
+Description=Sample VPN chain availability every 60s
+
+[Timer]
+# 60s and not 30s: this duplicates the health timer's cadence, so it halves the number
+# of "Started ..." lines in the journal. Resolution for outage accounting is therefore
+# one minute - a shorter blip is still in the journal, just not in events.log.
+OnBootSec=45
+OnUnitActiveSec=60
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

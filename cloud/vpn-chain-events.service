@@ -1,0 +1,10 @@
+[Unit]
+Description=Record VPN chain state transitions and client sessions (cloud.ru)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/vpn-chain/events.sh sample
+# The poll itself costs ~0.2 s. If journalctl ever blocks, the timer must not pile up
+# oneshots, and the collector must never be able to hold anything hostage.
+TimeoutStartSec=45
+Nice=10
