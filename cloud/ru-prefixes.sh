@@ -5,6 +5,8 @@
 # Delegation file layout, verified against the live files on 2026-12-02 - note it
 # does NOT match the published RIPE schema:
 #   RIR|CC|type|prefix|address_count|date|status      (count, not prefix length!)
+# ARIN's extended file appends an 8th field (a per-record hash); the parser below
+# only reads fields 2-5, so that is harmless.
 set -uo pipefail
 
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -14,9 +16,18 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 LISTS="$DIR/lists"
 MIN_PREFIXES=5000          # sanity floor: a truncated download must never widen the tunnel
 MAX_TIME=${MAX_TIME:-1200} # ftp.apnic.net answers at ~70 KB/s from Moscow
+# All five RIRs, not just the two that hold Russian space today. Checked on
+# 2026-12-02: delegated-arin-extended-latest (205739 lines), delegated-lacnic-latest
+# (48590) and delegated-afrinic-latest (10038) contain zero "|RU|" records, so they
+# add no prefixes - but ARIN/LACNIC do receive transfers, and a block moving its CC
+# to RU would otherwise stay in the tunnel forever without anyone noticing.
+# ARIN publishes no plain "delegated-arin-latest" (404); only the extended file.
 SOURCES=(
   "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest"
   "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest"
+  "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest"
+  "https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest"
+  "https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest"
 )
 
 mkdir -p "$LISTS"
@@ -27,7 +38,10 @@ for u in "${SOURCES[@]}"; do
   f="$TMP/$(basename "$u")"
   if curl -fsS --retry 2 --max-time "$MAX_TIME" -o "$f" "$u"; then
     got=$((got + 1))
-    printf 'fetch ok: %s (%s lines)\n' "$u" "$(wc -l < "$f")"
+    # the RU record count per source is the early warning that a file changed shape
+    # or that an RIR stopped publishing - "fetch ok" alone would hide both
+    printf 'fetch ok: %s (%s lines, %s RU ipv4 records)\n' "$u" "$(wc -l < "$f")" \
+      "$(awk -F'|' '$2 == "RU" && $3 == "ipv4"' "$f" | wc -l)"
   else
     printf 'fetch FAILED: %s\n' "$u" >&2
   fi
