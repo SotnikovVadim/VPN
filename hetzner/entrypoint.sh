@@ -16,24 +16,38 @@ log() { printf 'wg-exit: %s\n' "$*" >&2; }
 modprobe ip_tunnel 2>/dev/null || true
 modprobe wireguard 2>/dev/null || true
 
-sysctl -qw net.ipv4.ip_forward=1 2>/dev/null || log "could not set ip_forward"
+sysctl -qw net.ipv4.ip_forward=1 2>/dev/null
 if [ -e /proc/sys/net/netfilter/nf_conntrack_max ]; then
   cur=$(cat /proc/sys/net/netfilter/nf_conntrack_max)
   # this box had 7680 at audit time; every tunneled session consumes an entry
   [ "${cur:-0}" -lt "$CONNTRACK_MAX" ] &&
     sysctl -qw net.netfilter.nf_conntrack_max="$CONNTRACK_MAX" 2>/dev/null
 fi
-# already loose (2) at audit time; keep it that way or the asymmetric return
-# path gets dropped
-sysctl -qw net.ipv4.conf.all.rp_filter=2 2>/dev/null || true
+# Docker mounts /proc/sys read-only inside the container and masks the net keys
+# for host-networked containers, so the writes above are no-ops and the reads
+# below usually return nothing at all. The values belong in
+# /etc/sysctl.d/99-wg-exit.conf on the host; scripts/verify-hetzner.sh checks
+# them there. This only shouts when something is actually visible and wrong.
+check() {
+  local have; have=$(sysctl -n "$1" 2>/dev/null)
+  [ -n "${have:-}" ] || return 0
+  [ "${have}" = "$2" ] || log "WARNING: $1 = $have, need $2"
+}
+check net.ipv4.ip_forward 1
+check net.netfilter.nf_conntrack_max "$CONNTRACK_MAX"
 
 iptables -n -L FORWARD 2>/dev/null | grep -q "Chain ${CHAIN}" || iptables -N "$CHAIN" 2>/dev/null
 iptables -F "$CHAIN" 2>/dev/null || exit 1
 # keep tunnel users away from the provider's internal networks and metadata
 iptables -A "$CHAIN" -i "$IF" -d 169.254.169.254/32 -j DROP
 iptables -A "$CHAIN" -i "$IF" -d 172.31.0.0/16 -j DROP
+# everything else from the tunnel is forwarded and MASQUERADE'd out eth0. This
+# line is not optional: dockerd sets "-P FORWARD DROP" on startup, so without an
+# explicit accept the transit traffic dies in the FORWARD chain. The source is
+# already bounded by the peer's AllowedIPs - only cloud.ru can be 100.64.0.1.
+iptables -A "$CHAIN" -i "$IF" -j ACCEPT
+# replies to the tunnel
 iptables -A "$CHAIN" -o "$IF" -j ACCEPT
-iptables -A "$CHAIN" -i "$IF" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 iptables -A "$CHAIN" -j RETURN
 iptables -C FORWARD -j "$CHAIN" 2>/dev/null || iptables -I FORWARD 1 -j "$CHAIN"
 

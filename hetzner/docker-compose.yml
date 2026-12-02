@@ -4,14 +4,15 @@ services:
     image: vpnchain/wg-exit:1
     container_name: wg-exit
     restart: unless-stopped
-    # host netns: wg0 must be able to forward traffic that arrived from the
-    # outside world; a bridge netns would add a second NAT hop and break roaming
+    # host netns: wg0 has to receive UDP/443 from the outside and then forward
+    # traffic; in a bridge netns the packet would be NAT'd twice and wg0 would not
+    # be reachable on the public address at all
     network_mode: host
     cap_add:
       - NET_ADMIN
       - NET_RAW
       - SYS_MODULE      # modprobe wireguard / ip_tunnel
-      - SYS_ADMIN       # sysctl ip_forward, nf_conntrack_max
+      - SYS_ADMIN       # wg-quick touches interface sysctls (src_valid_mark)
     environment:
       IF: wg0
       WG_NET: 100.64.0.0/30
@@ -20,6 +21,11 @@ services:
     volumes:
       - /opt/wg-exit/wg0.conf:/etc/wireguard/wg0.conf:ro
       - /lib/modules:/lib/modules:ro
+      # no /proc/sys bind here: runc refuses it ("cannot be mounted because it is
+      # inside /proc"), and Docker masks it anyway. Netfilter works because
+      # iptables talks to the kernel over netlink, not /proc. The sysctls are set
+      # by /etc/sysctl.d/99-wg-exit.conf on the host and checked by
+      # scripts/verify-hetzner.sh, which runs outside the container.
     logging:
       driver: json-file
       options:
