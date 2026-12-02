@@ -103,9 +103,13 @@ cloud/*.service|timer          загрузка при старте, health-та
 hetzner/Dockerfile             debian-slim + wireguard-tools/iptables/iproute2
 hetzner/entrypoint.sh          sysctl + WGFWD + MASQUERADE + wg-quick up
 hetzner/docker-compose.yml     network_mode: host, NET_ADMIN/NET_RAW/SYS_MODULE/SYS_ADMIN
+hetzner/wg-ingress.sh          clamp UDP/443 на exit до одного peer (цепочка WGIN)
+hetzner/wg-ingress.service|.timer  re-assert клампа при старте и каждые 5 мин
 hetzner/wg0.conf               шаблон
 scripts/audit.sh               read-only снимок состояния хоста (уже выполнено -> logs/)
 scripts/apply-dns.sh           modecfgdns/ms-dns -> 77.88.8.8 1.1.1.1, с бэкапом
+scripts/apply-mobike.sh        mobike/retransmit-timeout; refuses без CONFIG_XFRM_MIGRATE
+scripts/lte-sample.sh          read-only: поделить трафик клиента на туннель и direct
 scripts/verify.sh              ~45 проверок; аргумент failclose — деструктивный дрill
 scripts/rollback.sh            откат на обоих хостах, IPsec не трогает
 logs/*.audit.txt               исходное состояние (до любых изменений)
@@ -168,8 +172,51 @@ Firewall; на машине `hcloud` не установлен.
 
 ## Мобильная сеть
 
-Проверено на серверах (2026-12-02), с реальной LTE-сессией ещё не тестировалось.
+Протестировано 2026-12-02 живым телефоном в LTE (Wi-Fi выключен). Поднятие, аутентификация,
+сплит маршрутизации и выход через Hetzner работают. Роуминг между сетями — нет, и на этом
+ядре включить нельзя (ниже).
 
+* **NAT-T проходит CGNAT оператора, `forceencaps` не нужен.** В конфиге инкапсуляция
+  включена (`encapsulation=yes`), и этого хватает:
+
+  ```
+  "ikev2-cp"[2] 91.78.44.70 #4: responder established Child SA;
+      IPsec tunnel [0.0.0.0/0===192.168.43.10/32]
+      {ESPinUDP=>0xd61b8448 <0xf7a14e72 xfrm=AES_GCM_16_128 NATD=91.78.44.70:31117 DPD=active}
+  ```
+
+  Lease взят из пула (`192.168.43.10`), сертификат `CN=VadimPhone` принят, `DPD=active`.
+* **Сплит с телефона работает так же, как со станции.** `https://api.ipify.org` с телефона
+  вернул `2.29.96.88`. Решение маршрутизации по адресам, которые отдаёт резолвер для
+  linkedin — все в туннель: `130.211.32.14`, `104.18.41.41`, `172.64.146.215`,
+  `2.19.183.180`, `2.19.183.177` → `dev wg0 table chain`; `77.88.8.8` → `via 192.144.14.1`.
+* **Для проверки нельзя пользоваться `ip-api.com`.** Бесплатный тариф отвечает только по
+  HTTP, а Chrome на Android доворачивает ссылку на HTTPS и получает пустой JSON `{}` —
+  выглядит как «туннель не работает», хотя работает. Единственный надёжный клиентский
+  тест — `https://api.ipify.org` (или `https://ipinfo.io/json`).
+* **Фон телефона почти весь идёт напрямую, и это не утечка.** В таймлайне
+  `scripts/lte-sample.sh` видно окна `wan_rx` 1.9 МБ при `wg0_rx` 379 КБ — это российские
+  приложения, стор и обновления. Обратная картина (`wg0_tx` 650–730 КБ/5 c) — закачка в
+  облако/Telegram, которая корректно уехала через выход. Судить о маршруте по объёму на
+  `enp3s0` нельзя: туда попадает и инкапсулированный туннельный трафик.
+* **`mobike=yes` на этом сервере включить нельзя.** Это проверено опытным путём и
+  кончилось падением IKEv2: LibreSwan 5.4.1 отказывается загружать conn целиком, если
+  запрошен MOBIKE, а ядро собрано без миграции xfrm-СА:
+
+  ```
+  "ikev2-cp": failed to add connection: MOBIKE support is not enabled for
+      xfrm kernel interface: requires option CONFIG_XFRM_MIGRATE
+  # CONFIG_XFRM_MIGRATE is not set        (/boot/config-6.8.0-151-generic)
+  grep -c xfrm_migrate /proc/kallsyms → 0
+  ```
+
+  Поэтому смена адреса клиента (LTE↔Wi-Fi, переспин CGNAT, хэндовер) всегда означает
+  полное переподключение с новой аутентификацией. Никакой настройкой `ipsec.conf` это не
+  лечится — нужен kernel с `CONFIG_XFRM_MIGRATE=y`, либо смириться.
+* **Про мёртвый peer: `dpdaction` в LibreSwan 5 не существует.** Ключ удалён и игнорируется
+  с предупреждением `obsolete keyword ignored: dpdaction=restart`; `dpdtimeout` для IKEv2
+  тоже не действует. Реальные ручки — `dpddelay=30` (частота проверок живости) и
+  `retransmit-timeout=300s` (через сколько без ответа peer считается мёртвым).
 * **SSH клиента VPN на сам exit идёт сквозь туннель.** С синтетического адреса
   `192.168.43.253` (bind на lo) соединение до `2.29.96.88:23674` отдаёт
   `SSH-2.0-OpenSSH_10.2p1`, а маршрут — `2.29.96.88 from <pool> dev wg0 table chain`.
@@ -177,36 +224,35 @@ Firewall; на машине `hcloud` не установлен.
   только внешний UDP/443 от cloud.ru. Для телефона с включённым VPN правило SSH не играет
   роли — но это и зависимость: если IPsec к cloud.ru не поднимется, прямого пути на exit
   с мобильного адреса не останется (кроме веб-консоли Hetzner).
-* **`mobike=no`** в `/etc/ipsec.d/ikev2.conf` — IKE SA не умеет переезжать на новый
-  адрес. На мобильной сети адрес меняется постоянно: LTE→Wi-Fi, хэндовер между базовыми,
-  переспин CGNAT. На смене адреса туннель умрёт и потребует полной переаутентификации.
-  Для мобильного клиента это `mobike=yes`.
-* **`rekey=no`, `ikelifetime=24h`, `salifetime=24h`** при `dpddelay=30`, `dpdtimeout=300`:
-  SA живёт сутки без рекейра. Если оператор тихо убьёт NAT-маппинг, обе стороны считают
-  туннель живым до 5 минут, и всё это время трафик висит, а не отказывает.
+* **`rekey=no`, `ikelifetime=24h`, `salifetime=24h`.** SA живёт сутки без рекейра; если
+  оператор тихо убьёт NAT-маппинг, обе стороны считают туннель живым до
+  `retransmit-timeout`, и всё это время трафик висит, а не отказывает.
 
-Не проверено с живым телефоном в LTE: проходит ли NAT-T (UDP 500/4500) у этого оператора —
-ESP без инкапсуляции за CGNAT почти всегда не проходит, а `forceencaps` в конфиге нет;
-поведение при смене адреса в середине сессии; деградация на `MTU 1420` поверх CGNAT.
+Не проверялось живым телефоном: поведение при смене сети в середине сессии (предсказано —
+разрыв и переподключение), деградация на MTU 1420 поверх CGNAT (для LTE-пути не мерилось;
+на станции 1400 проходит, 1428 — нет).
 
 ## Проверено на серверах (2026-12-02)
 
 | проверка | результат |
 |---|---|
-| `scripts/verify.sh failclose` | 42 PASS / 0 FAIL |
-| `scripts/verify-hetzner.sh` | 16 PASS / 0 FAIL |
+| `scripts/verify.sh` | 47 PASS / 0 FAIL (прогон 22:2x после перезапусков ipsec) |
+| `scripts/verify.sh failclose` | 44 PASS / 0 FAIL + 6 проверок дрill'а: default снят, foreign → unreachable, RU прямо, Qwen прямо, ssh цел, маршрут вернулся за 5 с |
+| `scripts/verify-hetzner.sh` | 22 PASS / 0 FAIL |
 | direct-префиксы в table 100 | 11523 (11517 RU + 6 /32 из `direct-hosts.list`), без отклонённых CIDR; все RU-префиксы дают только RIPE (11485 записей CC=RU), у APNIC/ARIN/LACNIC/AFRINIC — ноль |
 | расписание списков | ежедневный прогон = один RIPE, 133 с; `--all` = все пять реестров, 86 с; кеш недельных источников проверен на синтетическом префиксе — в daily-прогоне он попал в direct, после опустошения кеша был удалён как stale |
 | синтетический клиент 192.168.43.253 | наружу — `{"countryCode":"FI","query":"2.29.96.88"}`, Cloudflare `colo=HEL` |
 | linkedin.com через туннель | HTTP 200 |
 | yandex.ru | остался прямым (дельта wg0 — 288 байт) |
 | Telegram DC (4 адреса) | уходят в `wg0` |
+| телефон в LTE (IKEv2, `CN=VadimPhone`) | поднялся без `forceencaps` — `ESPinUDP`, `NATD=91.78.44.70:31117`, lease `192.168.43.10`; `https://api.ipify.org` → `2.29.96.88`; все адреса linkedin из RU-вида DNS → `dev wg0 table chain`; корректный `DELETE` при выключении, DPD-обвалов за сессию не было |
 | fail-close | default снят, foreign → unreachable, RU прямо, ssh жив; восстановление за 5 с |
 | fail-close при живом Hetzner со сломанным NAT | на exit поставлен `FORWARD -s 100.64.0.0/30 -j DROP` (туннель и пинг `100.64.0.2` живы): default снят на t+45 с, в журнале — `exit cannot reach the internet (2 failed probes)`, foreign → `Network is unreachable`, RU прямо; после снятия правила маршрут вернулся сам за ≤15 с |
 | DNS при мёртвом туннеле | `apply.sh down`, резолвер `77.88.8.8` идёт прямо: `yandex.ru` → `5.255.255.77`, `vk.com` → `87.240.129.133`, `linkedin.com` → `130.211.32.14` (не отравлен), `curl http://yandex.ru/` с клиентского адреса → 301 |
 | Qwen мимо exit | 6 /32 в direct; `chat.qwen.ai` → 405, `token-plan.ap-southeast-1.maas.aliyuncs.com` → 404, оба через `enp3s0`; `linkedin.com` при этом по-прежнему 200 через `wg0` |
 | MTU | 1400 байт проходит, 1428 отбивается (`Frag needed and DF set`), прямой путь — полные 1500 |
 | IPv6 | `net.ipv6.conf.all.forwarding=0`, глобального адреса нет → утечки нет, но туннель IPv4-only |
+| clamp UDP/443 на exit (`WGIN`) | чужой датаграмм с рабочей станции засчитан в `DROP` (1 pkt / 39 B), ACCEPT продолжает расти (8342 pkt), хендшейк wg0 свежий → фильтрация не мешает туннелю. Попутно найден собственный баг: сравнение правил в `wg-ingress.sh` не совпадало с форматом `iptables -S` (там `-s` идёт до `-p udp`), из-за чего таймер каждые 5 мин выполнял `-F WGIN` и обнулял счётчик сканирования. Исправлено на `iptables -C`; в `verify-hetzner.sh` та же ошибка была в позиции прыжка (`grep -n` по `-S` смещает номер на 1 из-за строки `-P`) |
 
 | ребут Hetzner | ssh вернулся через 45 с, контейнер поднят `restart: unless-stopped`, `verify-hetzner.sh` 16 PASS / 0 FAIL, туннель восстановился сам |
 | ребут cloud.ru | таблица 100 = 11518 маршрутов (на тот момент; сейчас с `/32` из `direct-hosts.list` — 11524), `VPNCHAIN` снова на позиции 1 (выше терминального `DROP`), маршрут добавлен на 14-й секунде загрузки, `verify.sh failclose` 33 PASS / 0 FAIL (прогонов после ребута с текущим набором фич ещё не было) |
@@ -221,10 +267,10 @@ ESP без инкапсуляции за CGNAT почти всегда не пр
 рабочей станции, с которой идёт администрирование, в эти пулы не попадает и идёт напрямую.
 
 Осталось желательным: сузить правило Hetzner Cloud Firewall на UDP/443 до
-`192.144.14.239/32` (в панели поле Source не появилось — см. «Что нужно проверить в панели
-провайдера», там же про API-токен), включить `mobike=yes` для мобильного клиента и
-периодически сверять `scripts/ru-sweep.sh` — он ловит российские сервисы, уезжающие в
-Хельсинки.
+`192.144.14.239/32` на стороне панели или API — на хосте это уже закрыто цепочкой `WGIN`
+(см. «Эксплуатация»), но правило в панели по-прежнему принимает весь интернет и отбрасывает
+лишнее только после выхода из провайдера; и периодически сверять `scripts/ru-sweep.sh` — он
+ловит российские сервисы, уезжающие в Хельсинки. `mobike=yes` из этого списка убран: на текущем ядре он недоступен и приводит к отказу загрузки conn (см. «Мобильная сеть»).
 
 ## Почему на Hetzner нужен был ICMP
 
@@ -241,6 +287,8 @@ Hetzner-образ отдаёт `net.ipv4.icmp_echo_ignore_all=1`, из-за ч�
 | забрать хост с чужим CC из туннеля | имя в `/opt/vpn-chain/direct-hosts.list` + тот же скрипт: резолвится при каждом прогоне и ставится `/32` (адреса балансировщиков меняются, поэтому хардкодить префикс нельзя) |
 | наоборот, забрать в туннель | `/opt/vpn-chain/always-wg.list` + тот же скрипт |
 | состояние туннеля | `wg show wg0 latest-handshakes`; `journalctl -u vpn-chain-health`; счётчик неудачных egress-проб — `cat /run/vpn-chain-egress-fails` (маршрут снимается на `EGRESS_MAX_FAILS`) |
+| кто стучится на UDP/443 | на exit: `iptables -vnL WGIN` — `ACCEPT` с `192.144.14.239/32` это хендшейки, `DROP` со счётчиком — сканирование; снимается вместе со всем: `bash /opt/wg-exit/wg-ingress.sh remove` (юнит-таймер вернёт через 5 мин) |
+| трафик клиента: туннель или прямо | `ssh cloud.ru 'sudo -n bash -s' < scripts/lte-sample.sh` (read-only; per-flow на cloud.ru недоступен — см. ниже про conntrack) |
 | почему что-то не работает | `journalctl -u vpn-chain -u ru-prefixes -u wg-quick@wg0 --since -1h` |
 | списки обновляются | ежедневно 04:20 MSK (`OnCalendar` в `ru-prefixes.timer`) качается только RIPE (~130 с); APNIC/ARIN/LACNIC/AFRINIC — по воскресеньям, их результат лежит в `lists/extra/*.ru` и подмешивается в список все последующие дни, пока не придёт следующий воскресный прогон. Можно пнуть вручную: `/opt/vpn-chain/ru-prefixes.sh --all`. При полном отказе источников остаётся прошлый список (защита от fail-open) |
 | откат | `sudo -n bash -s` < `scripts/rollback.sh` |

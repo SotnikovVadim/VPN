@@ -169,8 +169,27 @@ printf '%s' "$r" | grep -q "via $GW" && pass "host-origin traffic stays direct" 
 head_ "IPsec layer (expected untouched)"
 info "ipsec.service: $(systemctl is-active ipsec.service 2>&1)"
 info "xl2tpd.service: $(systemctl is-active xl2tpd.service 2>&1)"
-info "SAs now: $(ipsec statusall 2>/dev/null | grep -c '^ ')"
+# LibreSwan 5 has no `ipsec statusall` ("unknown IPsec command"), so the SA counts come
+# from briefstatus and the per-conn view from status. This matters beyond cosmetics: a
+# conn the kernel refuses to install - mobike without CONFIG_XFRM_MIGRATE does exactly
+# this - leaves the unit "active" and every other check green, and the only trace is one
+# journal line. Hence: assert the conn is loaded, and assert nothing was rejected.
+info "SAs: $(ipsec briefstatus 2>&1 | grep -oE 'IKE SAs: .*|IPsec SAs: .*' | tr '\n' ' ')"
+ipsec status 2>&1 | grep -c '^"ikev2-cp"' | { read -r n
+  [ "${n:-0}" -gt 0 ] && pass "conn ikev2-cp loaded in pluto ($n lines)" ||
+    fail "conn ikev2-cp is NOT loaded - clients cannot authenticate"; }
+since=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value ipsec.service 2>/dev/null)" \
+        '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+rej=$(journalctl -u ipsec ${since:+--since "$since"} --no-pager 2>/dev/null | grep -c \
+     'failed to add connection')
+[ "${rej:-0}" = 0 ] && pass "no conns rejected since ipsec started" ||
+  fail "$rej conns rejected since '$since' - journalctl -u ipsec | grep 'failed to add'"
 info "modecfgdns: $(grep -h modecfgdns /etc/ipsec.conf /etc/ipsec.d/*.conf 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
+# Setting mobike=yes here would refuse to load the conn outright unless the kernel has
+# the option, so record both halves of that pair wherever the mobike value is read.
+info "mobike=$(grep -h mobike /etc/ipsec.conf /etc/ipsec.d/*.conf 2>/dev/null |
+  sed -e 's/^ *//' | tr '\n' ' ') kernel CONFIG_XFRM_MIGRATE=$(
+  grep -oE 'CONFIG_XFRM_MIGRATE=y' "/boot/config-$(uname -r)" 2>/dev/null || echo unset)"
 info "ms-dns: $(grep -h ms-dns /etc/ppp/options.xl2tpd 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
 
 # The first pushed resolver decides whether name resolution survives an exit outage:
@@ -245,6 +264,8 @@ cat <<'CHECK'
 
   Device side, after connecting to cloud.ru over IPsec:
     curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+      (in a phone browser use https://api.ipify.org instead: free ip-api is HTTP-only,
+       Chrome upgrades to HTTPS and gets `{}`, which reads as "the tunnel is broken")
     curl -sI https://www.linkedin.com                       -> 200/301, no reset
     dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
     dig +short chat.qwen.ai                                 -> answers, from the RU resolver

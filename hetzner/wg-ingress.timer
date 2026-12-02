@@ -1,0 +1,10 @@
+[Unit]
+Description=Re-assert the WireGuard ingress clamp on the exit node
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=5min
+AccuracySec=30
+
+[Install]
+WantedBy=timers.target

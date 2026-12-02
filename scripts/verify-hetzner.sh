@@ -17,6 +17,10 @@ info()  { printf '  info  %s\n' "$*"; }
 head_() { printf '\n== %s\n' "$*"; }
 chk()   { local d=$1 n=$2; shift 2
           if "$@" 2>/dev/null | grep -q -- "$n"; then pass "$d"; else fail "$d (wanted /$n/)"; fi; }
+# Rule number as the kernel sees it. Not `grep -n` over `iptables -S`, whose first line is
+# the `-P CHAIN POLICY` header, so -S line numbers run one ahead of rule numbers.
+pos()   { iptables -L "$1" -n --line-numbers 2>/dev/null |
+          awk -v t="$2" '$1 ~ /^[0-9]+$/ && $2 == t {print $1; exit}'; }
 
 head_ "container"
 if command -v docker >/dev/null; then
@@ -56,7 +60,7 @@ chk "persisted in modprobe.d" "hashsize=16384" cat /etc/modprobe.d/nf-conntrack.
 info "conntrack usage $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
 
 head_ "forwarding rules"
-jump=$(iptables -S FORWARD 2>/dev/null | grep -n -- "-j $CHAIN" | cut -d: -f1 | head -1)
+jump=$(pos FORWARD "$CHAIN")
 [ -n "${jump:-}" ] && [ "$jump" -le 2 ] && pass "FORWARD jumps to $CHAIN at position $jump" ||
   fail "no early jump to $CHAIN (position ${jump:-none})"
 # the transit accept is what overcomes dockerd's "-P FORWARD DROP"
@@ -67,8 +71,36 @@ chk "MASQUERADE for the transit net" "-s $WG_NET ! -o $IF -j MASQUERADE" iptable
 [ "$(iptables -S FORWARD | head -1)" = "-P FORWARD ACCEPT" ] && info "FORWARD policy ACCEPT" ||
   info "FORWARD policy is $(iptables -S FORWARD | head -1) -> the $CHAIN accept rule is load-bearing"
 
+head_ "ingress clamp (WGIN, hetzner/wg-ingress.sh)"
+# There is nothing in front of this host, so the UDP/443 restriction lives here. If the
+# timer is disabled the clamp decays the next time dockerd rewrites the ruleset, and
+# nothing else will notice - the tunnel still works, it is just world-reachable again.
+WG_SRC=${WG_SRC:-192.144.14.239/32}
+# Position comes from --line-numbers via pos(), not from `grep -n` over `iptables -S`.
+p=$(pos INPUT WGIN)
+[ "${p:-99}" = 1 ] && pass "INPUT jumps to WGIN at position 1" ||
+  fail "no WGIN jump at INPUT position 1 (got ${p:-none})"
+rc=$(iptables -S WGIN 2>/dev/null | grep -vc '^-N')
+[ "$rc" = 2 ] && pass "WGIN has exactly 2 rules" || fail "WGIN rule count = $rc"
+# -C matches semantically and is immune to the way iptables orders -s against -p/--dport.
+iptables -C WGIN -p udp --dport 443 -s "$WG_SRC" -j ACCEPT 2>/dev/null &&
+  pass "WGIN accepts only cloud.ru ($WG_SRC)" || fail "WGIN has no ACCEPT for $WG_SRC on UDP/443"
+iptables -C WGIN -p udp --dport 443 -j DROP 2>/dev/null &&
+  pass "WGIN drops everything else on 443" || fail "WGIN does not DROP non-cloud.ru UDP/443"
+ip6tables -S INPUT 2>/dev/null | grep -v '^-P' | grep -q -- "-p udp -m udp --dport 443 -j DROP" &&
+  pass "IPv6 UDP/443 dropped (no v6 peer is possible)" || fail "IPv6 UDP/443 is not dropped"
+info "WGIN counters: $(iptables -L WGIN -vn -x 2>/dev/null | awk 'NR>2{printf "%s pkts | ", $1}')(растут только если таймер не пересоздаёт цепочку)"
+if systemctl is-enabled --quiet wg-ingress.timer 2>/dev/null; then
+  pass "wg-ingress.timer enabled ($(systemctl is-active --quiet wg-ingress.timer && echo active || echo inactive))"
+else
+  fail "wg-ingress.timer not enabled - the clamp will not survive dockerd"
+fi
+
 head_ "egress identity"
 if command -v curl >/dev/null; then
+  # ipify as well as ip-api: the free ip-api tier is HTTP-only and answers `{}` over
+  # HTTPS, which on a client looks exactly like a broken tunnel.
+  info "as seen by ipify : $(curl -s --max-time 15 https://api.ipify.org || echo 'curl failed')"
   info "as seen by ip-api: $(curl -s --max-time 15 'http://ip-api.com/json/?fields=query,countryCode,asn' || echo 'curl failed')"
 else
   info "no curl on the exit host"

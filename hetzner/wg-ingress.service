@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep the WireGuard listener clamped to cloud.ru (exit node)
+Documentation=file:/opt/wg-exit/wg-ingress.sh
+# dockerd writes its own rules on start; running after it means the jump we add to
+# INPUT is not sitting in a chain that is about to be restructured.
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PORT=443
+Environment=WG_SRC=192.144.14.239/32
+Environment=CHAIN=WGIN
+ExecStart=/opt/wg-exit/wg-ingress.sh apply

@@ -20,7 +20,11 @@ dpkg -l 2>/dev/null | awk '/libreswan|strongswan|wireguard|xl2tpd|iptables|nftab
 sep "ipsec version and status"
 cmd "ipsec --version; ipsec status"
 ipsec --version 2>&1 | head -1
-ipsec statusall 2>/dev/null | head -40 || ipsec status 2>/dev/null | head -40
+# LibreSwan 5 removed `ipsec statusall`. The old line here was worse than missing data:
+# `statusall 2>/dev/null | head -40` exits 0 even when the command is rejected, so the
+# `||` fallback never ran and the audit logged an empty IPsec section.
+ipsec briefstatus 2>&1 | head -6
+ipsec status 2>&1 | head -40
 
 sep "/etc/ipsec.conf"
 cat /etc/ipsec.conf 2>/dev/null
