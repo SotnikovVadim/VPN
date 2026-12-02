@@ -111,7 +111,7 @@ scripts/apply-dns.sh           modecfgdns/ms-dns -> 77.88.8.8 1.1.1.1, с бэк
 scripts/apply-mobike.sh        mobike/retransmit-timeout; refuses без CONFIG_XFRM_MIGRATE
 scripts/lte-sample.sh          read-only: поделить трафик клиента на туннель и direct
 scripts/roam-watch.sh          read-only: за кем закреплена SA и как долго её нет вообще
-scripts/verify.sh              ~45 проверок; аргумент failclose — деструктивный дрill
+scripts/verify.sh              ~45 проверок; аргумент failclose — деструктивное учение
 scripts/rollback.sh            откат на обоих хостах, IPsec не трогает
 logs/*.audit.txt               исходное состояние (до любых изменений)
 docs/settings/                 справочник владельца: значения, где лежат, чем менять, как проверить
@@ -270,7 +270,7 @@ Firewall. Ни токена, ни `hcloud` нет ни на рабочей ма�
 | проверка | результат |
 |---|---|
 | `scripts/verify.sh` | 47 PASS / 0 FAIL (прогон 22:2x после перезапусков ipsec) |
-| `scripts/verify.sh failclose` | 44 PASS / 0 FAIL + 6 проверок дрill'а: default снят, foreign → unreachable, RU прямо, Qwen прямо, ssh цел, маршрут вернулся за 5 с |
+| `scripts/verify.sh failclose` | 44 PASS / 0 FAIL + 6 проверок учения: default снят, foreign → unreachable, RU прямо, Qwen прямо, ssh цел, маршрут вернулся за 5 с |
 | `scripts/verify-hetzner.sh` | 22 PASS / 0 FAIL |
 | direct-префиксы в table 100 | 11523 (11517 RU + 6 /32 из `direct-hosts.list`), без отклонённых CIDR; все RU-префиксы дают только RIPE (11485 записей CC=RU), у APNIC/ARIN/LACNIC/AFRINIC — ноль |
 | расписание списков | ежедневный прогон = один RIPE, 133 с; `--all` = все пять реестров, 86 с; кеш недельных источников проверен на синтетическом префиксе — в daily-прогоне он попал в direct, после опустошения кеша был удалён как stale |

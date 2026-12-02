@@ -35,6 +35,8 @@
 | ловушка | факт | замена |
 |---|---|---|
 | `ip-api.com` по HTTPS | бесплатный тариф отвечает `{}` (по HTTP отвечает нормально: `{"countryCode":"FI","query":"2.29.96.88"}`). Chrome на Android молча апгрейдит → выглядит как сломанный туннель | `https://api.ipify.org`, `https://ipinfo.io/json` |
+| «клиенты ни разу не аутентифицировались» | `grep -E 'client authenticated\|IPsec SA established'` даёт 0 на журнале, где их тысячи: pluto 5.4.1 пишет это другими словами | искать `responder established IKE SA; authenticated peer certificate 'CN=…'` |
+| «pluto пишет 950 строк в час» | неверное окно: замер делался в час после reboot, куда попадают self-test-таблицы. По 14 суткам — ~1940 строк в сутки | считать длинным окном и указывать окно в выводах |
 | `curl` к SSH-порту | curl парсит баннер и молчит | читать python-сокетом |
 | `conntrack -L` на cloud.ru | бинарник отсутствует, `/proc/net/nf_conntrack` нет (`CONFIG_NF_CONNTRACK_PROCFS` не задан), хотя `nf_conntrack_count=215` | атрибутировать по sysfs/xfrm-дельтам и `ip route get <addr> from <pool> iif <dev>` |
 | «телефон льёт трафик мимо туннеля» | enp3s0 считает и прямой, и инкапсулированный трафик; direct как разность biased вверх на overhead | `scripts/lte-sample.sh` |
