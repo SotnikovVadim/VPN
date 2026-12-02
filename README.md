@@ -70,7 +70,7 @@ direct-список и уходят через туннель автоматич
 ```
 cloud/params.conf              топология: интерфейсы, пулы, таблицы, приоритеты
 cloud/apply.sh                 ensure|rules|firewall|sysctl|routes|check|up|down|remove
-cloud/ru-prefixes.sh           RIPE+APNIC -> lists/ru-prefixes.list -> table 100
+cloud/ru-prefixes.sh           RIPE ежедневно + 4 реестра по воскресеньям -> table 100
 cloud/ru-extra.list            ручные добавки в direct (RU-хостинг с чужим CC)
 cloud/always-wg.list           ручные исключения из direct
 cloud/wg0.conf                 шаблон (ключ приватный генерится на хосте)
@@ -166,7 +166,7 @@ Hetzner-образ отдаёт `net.ipv4.icmp_echo_ignore_all=1`, из-за ч�
 | наоборот, забрать в туннель | `/opt/vpn-chain/always-wg.list` + тот же скрипт |
 | состояние туннеля | `wg show wg0 latest-handshakes`; `journalctl -u vpn-chain-health` |
 | почему что-то не работает | `journalctl -u vpn-chain -u ru-prefixes -u wg-quick@wg0 --since -1h` |
-| списки обновляются | ежедневно 04:20 MSK, `OnCalendar` в `ru-prefixes.timer`; при полном отказе всех источников остаётся прошлый список (защита от fail-open) |
+| списки обновляются | ежедневно 04:20 MSK (`OnCalendar` в `ru-prefixes.timer`) качается только RIPE (~130 с); APNIC/ARIN/LACNIC/AFRINIC — по воскресеньям, их результат лежит в `lists/extra/*.ru` и подмешивается в список все последующие дни, пока не придёт следующий воскресный прогон. Можно пнуть вручную: `/opt/vpn-chain/ru-prefixes.sh --all`. При полном отказе источников остаётся прошлый список (защита от fail-open) |
 | откат | `sudo -n bash -s` < `scripts/rollback.sh` |
 | перезагрузка | оба хоста после ребута проверяются `verify.sh`; `restart: unless-stopped` + юниты поднимают всё сами |
 

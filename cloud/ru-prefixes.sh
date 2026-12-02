@@ -6,7 +6,8 @@
 # does NOT match the published RIPE schema:
 #   RIR|CC|type|prefix|address_count|date|status      (count, not prefix length!)
 # ARIN's extended file appends an 8th field (a per-record hash); the parser below
-# only reads fields 2-5, so that is harmless.
+# only reads fields 2-5, so that is harmless. ARIN publishes no plain
+# "delegated-arin-latest" - that URL 404s, only the extended file exists.
 set -uo pipefail
 
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -16,51 +17,56 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 LISTS="$DIR/lists"
 MIN_PREFIXES=5000          # sanity floor: a truncated download must never widen the tunnel
 MAX_TIME=${MAX_TIME:-1200} # ftp.apnic.net answers at ~70 KB/s from Moscow
-# All five RIRs, not just the two that hold Russian space today. Checked on
-# 2026-12-02: delegated-arin-extended-latest (205739 lines), delegated-lacnic-latest
-# (48590) and delegated-afrinic-latest (10038) contain zero "|RU|" records, so they
-# add no prefixes - but ARIN/LACNIC do receive transfers, and a block moving its CC
-# to RU would otherwise stay in the tunnel forever without anyone noticing.
-# ARIN publishes no plain "delegated-arin-latest" (404); only the extended file.
-SOURCES=(
-  "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest"
-  "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest"
-  "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest"
-  "https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest"
-  "https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest"
+EXTRA_TIME=${EXTRA_TIME:-420}
+EXTRA_CACHE="$LISTS/extra"
+
+# Checked on every run. RIPE held 11485 CC=RU records on 2026-12-02; the other four
+# registries held none at all, so they are only polled weekly - see EXTRA_SOURCES.
+PRIMARY_SOURCES=(
+  "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest|$MAX_TIME"
+)
+# Once a week (Sunday, or with --all) instead of daily: these four files are 22 MB
+# and currently contribute zero prefixes, but if a block ever transfers into one of
+# them with CC=RU, the Sunday run finds it. Its prefixes then live on in
+# EXTRA_CACHE, so the six daily runs in between keep routing them direct - a
+# weekly-only source must not be allowed to silently drop its own contribution.
+EXTRA_SOURCES=(
+  "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest|$EXTRA_TIME"
+  "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest|$EXTRA_TIME"
+  "https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest|$EXTRA_TIME"
+  "https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest|$EXTRA_TIME"
 )
 
-mkdir -p "$LISTS"
+ALL_SOURCES=0
+[ "${1:-}" = "--all" ] && ALL_SOURCES=1
+[ "$(date +%u)" = 7 ] && ALL_SOURCES=1
+
+mkdir -p "$LISTS" "$EXTRA_CACHE"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
-got=0
-for u in "${SOURCES[@]}"; do
-  f="$TMP/$(basename "$u")"
-  if curl -fsS --retry 2 --max-time "$MAX_TIME" -o "$f" "$u"; then
-    got=$((got + 1))
-    # the RU record count per source is the early warning that a file changed shape
-    # or that an RIR stopped publishing - "fetch ok" alone would hide both
-    printf 'fetch ok: %s (%s lines, %s RU ipv4 records)\n' "$u" "$(wc -l < "$f")" \
-      "$(awk -F'|' '$2 == "RU" && $3 == "ipv4"' "$f" | wc -l)"
-  else
-    printf 'fetch FAILED: %s\n' "$u" >&2
+FILE=
+# fetch <max-time> <url>  ->  leaves the local path in $FILE, or clears it
+fetch() {
+  local t=$1 u=$2
+  FILE="$TMP/$(basename "$u")"
+  if curl -fsS --retry 2 --max-time "$t" -o "$FILE" "$u"; then
+    printf 'fetch ok: %s (%s lines, %s RU records)\n' "$u" "$(wc -l < "$FILE")" \
+      "$(awk -F'|' '$2 == "RU" && $3 == "ipv4"' "$FILE" | wc -l)"
+    return 0
   fi
-done
-if [ "$got" -eq 0 ]; then
-  printf 'no source reachable - keeping the previous list, tunnel scope unchanged\n' >&2
-  exit 1
-fi
+  printf 'fetch FAILED: %s\n' "$u" >&2
+  FILE=
+  return 1
+}
 
-# CC=RU records -> CIDR notation.
+# extract <file>  ->  CC=RU ipv4 records as CIDRs on stdout
 #
 # The address_count in a delegation record is not always aligned to the prefix it
 # implies (live sample from 2026-12-02: "ripencc|RU|ipv4|157.22.164.0|2048" would
 # be 157.22.164.0/21, which is not a valid prefix and "ip route" rejects it).
 # Rather than dropping those networks - they are Russian and would silently detour
 # through the exit - the range is expanded into the minimal set of valid CIDRs.
-: > "$TMP/ru.raw"
-for f in "$TMP"/delegated-*; do
-  [ -f "$f" ] || continue
+extract() {
   awk -F'|' '
     function ip2n(s,  a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
     function n2ip(b) { return int(b/16777216) "." int(b/65536)%256 "." int(b/256)%256 "." int(b%256) }
@@ -74,7 +80,44 @@ for f in "$TMP"/delegated-*; do
         b = b + size; n = n - size
       }
     }
-  ' "$f" >> "$TMP/ru.raw"
+  ' "$1"
+}
+
+: > "$TMP/ru.raw"
+primary_ok=0
+for entry in "${PRIMARY_SOURCES[@]}"; do
+  if fetch "${entry##*|}" "${entry%%|*}"; then
+    extract "$FILE" >> "$TMP/ru.raw"
+    primary_ok=$((primary_ok + 1))
+  fi
+done
+if [ "$primary_ok" -eq 0 ]; then
+  printf 'no primary source reachable - keeping the previous list, tunnel scope unchanged\n' >&2
+  exit 1
+fi
+
+if [ "$ALL_SOURCES" = 1 ]; then
+  printf 'weekly pass: polling the other four registries\n'
+  for entry in "${EXTRA_SOURCES[@]}"; do
+    u="${entry%%|*}"; cache="$EXTRA_CACHE/$(basename "$u").ru"
+    if fetch "${entry##*|}" "$u"; then
+      extract "$FILE" > "$TMP/extra.new"
+      # written even when empty: a registry that no longer lists a block as RU must
+      # be able to take it back out of the direct set
+      cat "$TMP/extra.new" > "$cache"
+      printf 'cached %s prefixes from %s\n' "$(wc -l < "$cache")" "$(basename "$u")"
+    else
+      printf 'keeping the cached %s (%s prefixes from the last good pass)\n' \
+        "$(basename "$u")" "$(wc -l < "$cache" 2>/dev/null || echo 0)" >&2
+    fi
+  done
+else
+  printf 'daily pass: RIPE only (extra registries are polled on Sundays, or with --all)\n'
+fi
+
+# the weekly extras persist across the six daily runs that do not fetch them
+for cache in "$EXTRA_CACHE"/*.ru; do
+  [ -f "$cache" ] && cat "$cache" >> "$TMP/ru.raw"
 done
 
 grep -hvE '^[[:space:]]*(#|$)' "$DIR/ru-extra.list" 2>/dev/null > "$TMP/extra" || : > "$TMP/extra"
