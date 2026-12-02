@@ -1,0 +1,120 @@
+# cloud.ru — узел входа
+
+Значения сняты с живой машины 2026-12-02 (`ssh cloud.ru`), не из замысла. Колонка
+«чем менять» говорит, трогать ли это вообще.
+
+## Топология (`/opt/vpn-chain/params.conf`)
+
+| параметр | значение | чем менять |
+|---|---|---|
+| `DEV` | `enp3s0` — публичный интерфейс, на него же прилетает расшифрованный трафик клиентов | статично, аппаратное имя |
+| `SRC` | `192.144.14.239` — единственный IPv4-адрес хоста | смена = переписать `leftid`/`leftcert` и все клиентские профили |
+| `GW` | `192.144.14.1` | шлюз провайдера |
+| `WG_IF` / `WG_LOCAL` / `WG_PEER` | `wg0` / `100.64.0.1` / `100.64.0.2` | менять только вместе с `hetzner/wg0.conf` |
+| `WG_NET` | `100.64.0.0/30` | намеренно вне `10/8`, `172.16/12`, `192.168/16` — их `virtual-private=` в `ipsec.conf` считает «сетью за IPsec-пиром» |
+| `ENDPOINT` | `2.29.96.88:443` | адрес exit |
+| `POOLS` | `192.168.43.0/24 192.168.42.0/24` | пулы клиентов, для которых действует таблица 100 |
+| `TABLE` | `100` (имя `chain` в `/etc/iproute2/rt_tables`) | имя зарегистрировано, иначе `lookup chain` не работает |
+| `RULE_PRIO` / `UNREACH_PRIO` | `100` / `200` | приоритеты `ip rule`; ниже 100 не опускать — там `local`/`main` |
+| `NAT_CHAIN` | `VPNCHAIN` | цепочка в `FORWARD` |
+| `HANDSHAKE_MAX_AGE` | `600` с | резервный критерий живости, когда exit не отвечает на ICMP. WireGuard переключает ключи через ~148 с после хендшейка, поэтому значение около 150–180 заставало бы fail-close дёргаться на здоровом туннеле |
+| `EGRESS_TARGETS` | `1.1.1.1 8.8.8.8` | health-check судит не по «пир ответил», а по «пакет вышел наружу через exit» |
+| `EGRESS_MAX_FAILS` | `2` | 30 с × 2 = маршрут снимается через минуту мёртвого egress; один потерянный пакет сам по себе аварию не устраивает |
+| `EGRESS_STATE` | `/run/vpn-chain-egress-fails` | счётчик неудач, перезаписывается на каждом прогоне, не переживает reboot (намеренно) |
+| `CONNTRACK_MAX` | `131072` | было 65536; каждый туннелированный поток стоит две записи |
+
+## Policy routing (живой вывод)
+
+```
+# ip rule show
+0:      from all lookup local
+100:    from 192.168.43.0/24 lookup chain
+101:    from 192.168.42.0/24 lookup chain
+200:    from 192.168.43.0/24 unreachable
+201:    from 192.168.42.0/24 unreachable
+
+# ip route show table 100 | wc -l
+11524
+```
+
+* `default dev wg0 scope link` в таблице 100 присутствует **только пока health-check проходит** —
+  снятый маршрут и означает fail-close, а правила 200/201 не дают трафику утечь в main.
+* `200/201 unreachable` важнее, чем кажется: без них при мёртвом туннеле пакет ушёл бы
+  из main-таблицы напрямую, с российским адресом, туда, куда клиент просил за границу.
+* Таблица 100 подключена по `from <pool>`, поэтому действует **только на клиентов IPsec**.
+  Трафик самой машины (администрирование, ssh на exit) в эти пулы не попадает.
+
+## RU-префиксы (`ru-prefixes.sh`, `lists/`)
+
+| что | значение |
+|---|---|
+| источник | RIR delegation stats (RIPE/APNIC/ARIN/LACNIC/AFRINIC), не зеркала «руских списков» |
+| расписание | будни — один RIPE (~133 с); воскресенье — все пять реестров (~86 с, `--all`) |
+| кеш недельных источников | `/opt/vpn-chain/lists/extra/*.ru` — без него понедельник обнулил бы вклад APNIC/ARIN/LACNIC/AFRINIC |
+| результат | `lists/ru-prefixes.list` (11517 CIDR), `lists/ru-routes.batch` (batch-файл `ip route`) |
+| учёт результата | `/opt/vpn-chain/ru-prefixes.log`: `fetch ok: … 11485 RU ipv4 records`, `installed 11517 prefixes`, `removed N stale direct routes` |
+
+Ручные списки, все три читаются тем же `ru-prefixes.sh`:
+
+| файл | смысл | текущее содержимое |
+|---|---|---|
+| `ru-extra.list` | дополнить direct тем, чего нет в статистике | пусто (файл в репо идентичен живому, md5 `0220970…`) |
+| `direct-hosts.list` | хосты, которые всегда прямо, даже если их IP не RU | `chat.qwen.ai`, `auth.qwen.ai`, `api.qwen.ai`, `token-plan.ap-southeast-1.maas.aliyuncs.com` → ставятся как `/32`, поэтому переживают ротацию адресов провайдера |
+| `always-wg.list` | наоборот, всегда через exit, даже если CC=RU | пусто (`# no manual exceptions yet`) |
+
+Приоритет длинной маски работает в обе стороны: `/32` из `direct-hosts.list` побеждает
+накрывающий его RU-/24, а запись в `always-wg.list` вычитается из direct-списка.
+
+## systemd
+
+| юнит | состояние | что делает |
+|---|---|---|
+| `vpn-chain.service` | enabled | `apply.sh ensure` при загрузке; `After=network-online ipsec xl2tpd docker`, `RemainAfterExit=yes` |
+| `vpn-chain-health.timer` | enabled | каждые **30 с** (`OnUnitActiveSec=30`, `AccuracySec=5s`), старт через 90 с после boot → `apply.sh check` |
+| `ru-prefixes.timer` | enabled | **ежедневно 04:20** + `RandomizedDelaySec=1500`, `Persistent=true` (догонит пропущенный прогон) |
+| ufw | `Status: inactive` | фильтрации на входе нет; всё решают `iptables` и правила LibreSwan |
+
+## IPsec (`/etc/ipsec.conf`, `/etc/ipsec.d/ikev2.conf`)
+
+Наш надстрочный conn — только `ikev2-cp`. Остальное осталось от исходной установки.
+
+| параметр | значение | зачем |
+|---|---|---|
+| `leftid` / `leftcert` | `192.144.14.239` | сертификат сервера лежит в NSS под этим ником |
+| `rightid` | `%fromcert` | клиент опознаётся по сертификату, пароль не участвует |
+| `rightaddresspool` | `192.168.43.10-192.168.43.250` | пул lease'ов; `192.168.43.10` был у телефона |
+| `modecfgdns` | `77.88.8.8 1.1.1.1` | первым Russian-резолвер: достижим и в режиме туннеля, и без него, и не отравляется TSPU |
+| `encapsulation` | `yes` | NAT-T обязателен — телефон за CGNAT оператора |
+| `mobike` | **`no`** | на этом ядре `mobike=yes` **ломает загрузку conn целиком** (см. `docs/notes/state.md`) |
+| `dpddelay` / `retransmit-timeout` | `30` / `300s` | измерено: смена сети переживает полное переподключение менее чем за секунду, снижать `retransmit-timeout` незачем |
+| `auto` | `add` | conn ждёт инициативы клиента, сам туннель не поднимает |
+| `rekey` | `no` | пересогласование SA по таймеру отключено |
+| `ikelifetime` / `salifetime` | `24h` | SA живёт сутки |
+| `pfs` | `no` | как в исходной конфигурации hwdsl2 |
+| `narrowing` | `yes` | клиент сужает `0.0.0.0/0` до своего трафика |
+| `ike` | `aes_gcm_c_256-hmac_sha2_256-ecp_256,aes256-sha2,…` | телефон согласовал `xfrm=AES_GCM_16_128`, IKE `AES_CBC_256-HMAC_SHA2_256_128-MODP2048` |
+
+Из `shared` (IKEv1-наследие, не трогать): `ikev1-policy=accept`, `uniqueids=no`,
+`virtual-private=…`, `dpdtimeout=300` (работает только для IKEv1), `sha2-truncbug=no`.
+
+`dpdaction` в LibreSwan 5 **удалён** — в чужих инструкциях молча игнорируется как obsolete.
+
+## Сертификаты (NSS: `/etc/ipsec.d/cert9.db`, `key4.db`)
+
+| ник | роль | действует до |
+|---|---|---|
+| `IKEv2 VPN CA` | корневой | 2035-10-03 |
+| `192.144.14.239` | сервер | 2035-10-03 |
+| `VadimPhone`, `VadimDesktop`, `SergeyPhone`, `SergeyDesktop`, `vpnclient` | клиенты | 2035-10-03 |
+
+Пароль к базе — `/etc/ipsec.d/passwd`, права 600. Список: `certutil -d sql:/etc/ipsec.d -L`,
+детали: `-L -n <ник>`. `/etc/ipsec.d/certs` и `private` пустые — LibreSwan держит всё в NSS.
+
+## Как проверить, что не съехало
+
+```bash
+ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh           # 47 проверок, ничего не меняет
+ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh failclose  # + учения по fail-close
+ssh cloud.ru 'sudo -n bash -s' < scripts/ru-sweep.sh          # российские сервисы: 0 в туннеле
+ssh cloud.ru 'sudo -n ipsec auto --status | sed -n 1,15p'     # liveness / dpddelay / retransmit-timeout
+```

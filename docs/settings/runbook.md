@@ -1,0 +1,115 @@
+# Runbook
+
+Порядок действий для штатных и нештатных случаев. Всё, что помечено «только чтение»,
+безопасно в любой момент.
+
+## 1. «Всё вообще работает?»
+
+```bash
+ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh          # 47 PASS / 0 FAIL — узел входа, split, fail-close, IPsec
+ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh failclose # 44 PASS + 6 проверок учения (короткая реальная авария)
+ssh hetzner.com 'sudo -n bash -s' < scripts/verify-hetzner.sh  # 22 PASS / 0 FAIL — контейнер, транзит, clamp, egress
+ssh cloud.ru   'sudo -n bash -s' < scripts/ru-sweep.sh         # 46 direct / 0 tunnel — российские сервисы не уехали
+```
+
+`verify.sh failclose` намеренно рвёт маршрут на несколько секунд: с живым клиентом в туннеле
+это заметит пользователь. Делать либо когда клиентов нет, либо предупреждённому телефону.
+## 2. Быстрые проверки-одиночки
+
+| вопрос | команда | что видно |
+|---|---|---|
+| conn загружен? | `ssh cloud.ru 'sudo -n ipsec status \| grep -c \'^"ikev2-cp\"\''` | 0 = клиенты **не могут** аутентифицироваться, при этом unit остаётся `active` |
+| SA живые? | `ssh cloud.ru 'sudo -n ipsec briefstatus'` | `IKE SAs: total(N) …`; 0 в простое — норма |
+| параметры conn | `ssh cloud.ru 'sudo -n ipsec auto --status \| sed -n 1,15p'` | `liveness: active; dpddelay:30s; retransmit-timeout:300s`. `sed`, а не `head`: `head` закрывает stdout раньше, чем pluto успевает вывод дописать, и в журнале появляется `whack error: Broken pipe` (см. `docs/notes/logging.md`) |
+| кто подключён снаружи | `ssh cloud.ru 'sudo -n ip xfrm state \| grep -c \'^src\''` | 2 записи на один Child SA (in+out) |
+| маршрут клиента | `ssh cloud.ru 'sudo -n ip route get 13.107.42.14 from 192.168.43.10 iif enp3s0'` | `dev wg0 table chain` = в туннеле; `via 192.144.14.1` = прямо |
+| туннель цел? | `ssh hetzner.com 'sudo -n wg show wg0 latest-handshakes'` | возраст хендшейка; ~150 с в простое — норма, сотни секунд — проблемы |
+| clamp цел? | `ssh hetzner.com 'sudo -n iptables -L WGIN -vn'` | ACCEPT растёт, DROP стабильно 1 (иначе кто-то стучится) |
+| сколько RU-маршрутов | `ssh cloud.ru 'sudo -n ip route show table 100 \| wc -l'` | ≈ 11524 |
+
+`ipsec statusall` в LibreSwan 5 **не существует** («unknown IPsec command»). Рабочие:
+`status`, `briefstatus`, `listall`, `connectionstatus`, `showstates`, `trafficstatus`,
+`checkconfig`, `auto --status`.
+
+## 3. Изменить состав direct/tunnel
+
+Все три списка — на cloud.ru в `/opt/vpn-chain/`, применяются `ru-prefixes.sh`:
+
+| хочу | файл | формат |
+|---|---|---|
+| чтобы **всегда шло через exit**, даже если IP подписан на RU | `always-wg.list` | CIDR, вычитается из direct-списка |
+| чтобы **шло прямо**, хотя адрес не российский | `direct-hosts.list` | **имена хостов** → `/32` на каждом прогоне (для балансировщиков, у которых меняются IP) |
+| добавить российский префикс вручную | `ru-extra.list` | CIDR |
+
+Порядок:
+
+```bash
+ssh cloud.ru 'sudo -n tee -a /opt/vpn-chain/ru-extra.list' <<< '45.12.34.0/24   # сервис X, 2026-12-02'
+ssh cloud.ru 'sudo -n /opt/vpn-chain/ru-prefixes.sh'
+ssh cloud.ru 'sudo -n bash -s' < scripts/ru-sweep.sh
+```
+
+Живые списки и версии в репозитории надо держать синхронно: `ru-extra.list` и
+`direct-hosts.list` на 2026-12-02 совпадали по md5, `always-wg.list` различался
+комментариями (на машине — `# no manual exceptions yet`). Проверка:
+
+```bash
+ssh cloud.ru 'sudo -n md5sum /opt/vpn-chain/{always-wg,ru-extra,direct-hosts}.list'
+md5sum cloud/{always-wg,ru-extra,direct-hosts}.list
+```
+
+## 4. Телефон: подключение, смена сети, «что-то не грузится»
+
+1. Проверить egress: `https://api.ipify.org` (не `ip-api.com` — см. `clients.md`).
+2. Смена сети обрабатывается сама: полное переподключение < 1 с, без тычка в профиль.
+   Если туннель после смены сети не поднялся — выключить/включить VPN один раз.
+3. После `ipsec restart` на сервере SA рвутся: переподключиться вручную один раз.
+4. Если отдельный сайт грузится, а тяжёлая страница обрывается — подозревать MTU,
+   это единственный не замеренный случай (`docs/notes/backlog.md`).
+
+Наблюдать сервером во время теста телефона (только чтение, не мешая):
+
+```bash
+ssh cloud.ru 'sudo -n bash -s' < scripts/roam-watch.sh      # 2 с шаг: peer:NAT-T порт, wg0 счётчики
+ssh cloud.ru 'sudo -n bash -s' < scripts/lte-sample.sh      # 15 с окно: дельты wg0/enp3s0/xfrm
+ssh cloud.ru 'sudo -n journalctl -u ipsec -f -o short-iso'  # -o iso неверный формат
+```
+
+## 5. Перезапуски и их цена
+
+| действие | цена |
+|---|---|
+| `systemctl restart ipsec.service` | все SA рвутся, клиенты переподключаются; после `mobike`-эксперимента именно так выглядит «VPN сломался» |
+| `apply.sh down` / `up` | fail-close / возврат маршрута; проверка восстановления ≤ 15 с |
+| `docker compose up -d` на exit | пересоздание контейнера, `WGFWD` ставится entrypoint'ом заново |
+| ребут Hetzner | ssh вернулся через 45 с, контейнер поднялся сам (`restart: unless-stopped`) |
+| ребут cloud.ru | таблица 100 восстанавливается на ~14-й секунде, `VPNCHAIN` снова на позиции 1 |
+
+## 6. Откат
+
+```bash
+ssh cloud.ru    'sudo -n bash -s' < scripts/rollback.sh   # снимает всё, что добавил проект
+ssh hetzner.com 'sudo -n bash -s' < scripts/rollback.sh
+```
+
+IPsec-VPN при этом не трогается: правила hwdsl2, `/etc/iptables.rules`, `ipsec.secrets`
+и CA остаются как были, cloud.ru возвращается к поведению «до цепочки». Копии конфигов
+IPsec — в `/opt/vpn-chain/backup/` с timestamp в имени (`apply-mobike.sh` делает её сам
+перед первой правкой и сам же возвращает файл, если conn не загрузился).
+
+## 7. Где логи
+
+| событие | где смотреть |
+|---|---|
+| IKE/Child SA, аутентификация, отказы загрузки conn | `journalctl -u ipsec --since -1h` (pluto пишет в syslog/journal, отдельных файлов нет) |
+| решения health-check'а (`exit cannot reach the internet (2 failed probes)`) | `journalctl -u vpn-chain-health.service` |
+| обновление префиксов | `/opt/vpn-chain/ru-prefixes.log` + `journalctl -u ru-prefixes.service` |
+| clamp ingress | `journalctl -u wg-ingress.service -o short-iso` |
+| контейнер exit | `docker logs --tail 100 wg-exit` (json-file, 5 МБ × 2) |
+| общие syslog | `/var/log/syslog*`, `auth.log*`, `fail2ban.log*` на cloud.ru (rtsyslog-ротация, 4 копии) |
+| аудиторские снапшоты состояния | в репозитории: `logs/cloud.ru.audit.txt`, `logs/hetzner.com.audit.txt` |
+| копии конфигов перед правкой | `/opt/vpn-chain/backup/` |
+
+Что с этим не так — честно описано в `docs/notes/logging.md`: рутинный health-check даёт
+1116 строк/сутки шума, а полезная история (сколько минут туннель был мёртв, как менялся
+набор префиксов) нигде не накапливается.
