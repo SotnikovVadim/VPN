@@ -108,8 +108,30 @@ IPsec — в `/opt/vpn-chain/backup/` с timestamp в имени (`apply-mobike.
 | контейнер exit | `docker logs --tail 100 wg-exit` (json-file, 5 МБ × 2) |
 | общие syslog | `/var/log/syslog*`, `auth.log*`, `fail2ban.log*` на cloud.ru (rtsyslog-ротация, 4 копии) |
 | аудиторские снапшоты состояния | в репозитории: `logs/cloud.ru.audit.txt`, `logs/hetzner.com.audit.txt` |
+| **ряд доступности** | на хосте `/var/lib/vpn-chain/events.log`; в репозитории `logs/cloud.ru.events.log` и `logs/cloud.ru.daily.tsv` |
 | копии конфигов перед правкой | `/opt/vpn-chain/backup/` |
 
-Что с этим не так — честно описано в `docs/notes/logging.md`: рутинный health-check даёт
-1116 строк/сутки шума, а полезная история (сколько минут туннель был мёртв, как менялся
-набор префиксов) нигде не накапливается.
+Что с этим не так (окно ретеншена, шум watchdog'а, чего в рядах по-прежнему нет) —
+в `docs/notes/logging.md`.
+
+## 8. Доступность: одной командой
+
+```bash
+ssh cloud.ru '/opt/vpn-chain/events.sh status'          # текущий снимок + последние события
+ssh cloud.ru '/opt/vpn-chain/events.sh summary 2026-12-02'  # сводка за сутки (UTC-граница)
+bash scripts/collect-logs.sh                            # ряды в репозиторий (read-only на хосте)
+```
+
+Вопросы, которые теперь имеют ответ без ручной раскрутки журнала:
+
+| вопрос | где |
+|---|---|
+| сколько минут туннель был мёртв такого-то числа | `daily.tsv`, колонка `down_minutes` |
+| fail-close сработал или маршрут вернулся сам | `failclose_decisions` против `route_transitions`; там же `probe_kept` — «зонд упал, маршрут оставили» |
+| кто подключался и как часто | `client_up` / `client_down`, `certs` |
+| скан-фон растёт | `ikev1_probes`, `ikev1_peers` |
+| ошибался ли `ip -batch` | `batch_errors` (в `events.log` — полная строка с текстом ошибки) |
+| наблюдатель сам не молчал | `blind_events`, `blind_seconds`, `reanchor` — должны быть нулями |
+
+Граница суток — UTC, а журнал хоста пишется в MSK; между ними 3 часа, и путать их нельзя
+(именно так одна «авария» оказалась учением трёхчасовой давности).

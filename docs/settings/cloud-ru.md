@@ -52,6 +52,7 @@
 | расписание | будни — один RIPE (~133 с); воскресенье — все пять реестров (~86 с, `--all`) |
 | кеш недельных источников | `/opt/vpn-chain/lists/extra/*.ru` — без него понедельник обнулил бы вклад APNIC/ARIN/LACNIC/AFRINIC |
 | результат | `lists/ru-prefixes.list` (11517 CIDR), `lists/ru-routes.batch` (batch-файл `ip route`) |
+| как пишется батч | `apply.sh routes` делает это во временное имя `$batch.tmp.$$` и потом `mv -f`: перезапись на месте давала `Invalid prefix for given prefix length` на валидных маршрутах, если читатель попадал в середину строки |
 | учёт результата | `/opt/vpn-chain/ru-prefixes.log`: `fetch ok: … 11485 RU ipv4 records`, `installed 11517 prefixes`, `removed N stale direct routes` |
 
 Ручные списки, все три читаются тем же `ru-prefixes.sh`:
@@ -72,7 +73,26 @@
 | `vpn-chain.service` | enabled | `apply.sh ensure` при загрузке; `After=network-online ipsec xl2tpd docker`, `RemainAfterExit=yes` |
 | `vpn-chain-health.timer` | enabled | каждые **30 с** (`OnUnitActiveSec=30`, `AccuracySec=5s`), старт через 90 с после boot → `apply.sh check` |
 | `ru-prefixes.timer` | enabled | **ежедневно 04:20** + `RandomizedDelaySec=1500`, `Persistent=true` (догонит пропущенный прогон) |
+| `vpn-chain-events.timer` | enabled | каждые **60 с** (`OnUnitActiveSec=60`, `AccuracySec=10s`), старт через 45 с после boot → `events.sh sample`; разрешение ряда = 1 минута |
 | ufw | `Status: inactive` | фильтрации на входе нет; всё решают `iptables` и правила LibreSwan |
+
+## Наблюдатель доступности (`/opt/vpn-chain/events.sh`)
+
+Только читает состояние и журналы; пишет исключительно в `/var/lib/vpn-chain`. Ставится и
+снимается скриптом `scripts/apply-events.sh` (`REMOVE=1` — снять), ряды выгружает в git
+`scripts/collect-logs.sh`.
+
+| файл | что |
+|---|---|
+| `events.log` | смены состояния + события из журналов, одна JSON-строка на событие; ротация `mv` в `.1` при 5 МБ |
+| `snapshot` | предыдущий снимок — сравнение с ним и решает, писать ли строку |
+| `cursor.ipsec`, `cursor.chain` | курсоры `journalctl`, чтобы читать журнал инкрементально, а не заново |
+| `clients.map` | `peer:sa-id → CN`, чтобы teardown умел назвать сертификат (номера SA перезапускаются) |
+| `last_poll`, `last_summary` | защита от «меня не было» и от повторной сводки за сутки |
+| `scan.<дата>`, `peers.<дата>` | суточный счёт IKEv1-проб и адресов, откуда они; удаляются через 40 суток |
+
+Команды: `events.sh sample` (таймер), `events.sh status`, `events.sh summary 2026-12-02`.
+Почему это отдельный юнит, а не строки в `apply.sh` — в `docs/notes/logging.md`.
 
 ## IPsec (`/etc/ipsec.conf`, `/etc/ipsec.d/ikev2.conf`)
 
@@ -112,7 +132,9 @@
 | `vpnclient` | клиент | 2035-10-03 | 2025-10-03 (день установки) |
 
 За последние 30 суток подключались только `VadimPhone` и `VadimDesktop`; остальные три
-сертификата всё ещё валидны и доступ дают (см. `docs/notes/backlog.md`).
+сертификата всё ещё валидны и доступ дают. **Решение 2026-12-02: `SergeyPhone` и
+`SergeyDesktop` не отзывать — «Sergey свой»** (см. `docs/notes/backlog.md`, п. 0.2). Сама
+процедура отзыва в этой установке не проверена и не выполнялась.
 
 Пароль к базе — `/etc/ipsec.d/passwd`, права 600. Список: `certutil -d sql:/etc/ipsec.d -L`,
 детали: `-L -n <ник>`. `/etc/ipsec.d/certs` и `private` пустые — LibreSwan держит всё в NSS.

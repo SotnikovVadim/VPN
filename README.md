@@ -94,6 +94,7 @@ direct-список и уходят через туннель автоматич
 ```
 cloud/params.conf              топология: интерфейсы, пулы, таблицы, приоритеты
 cloud/apply.sh                 ensure|rules|firewall|sysctl|routes|check|up|down|remove
+cloud/events.sh                наблюдатель доступности: смены состояния -> events.log + daily
 cloud/ru-prefixes.sh           RIPE ежедневно + 4 реестра по воскресеньям -> table 100
 cloud/direct-hosts.list        non-RU адреса, которым нельзя через Hetzner (Qwen)
 cloud/ru-extra.list            ручные добавки в direct (RU-хостинг с чужим CC)
@@ -112,8 +113,12 @@ scripts/apply-mobike.sh        mobike/retransmit-timeout; refuses без CONFIG_
 scripts/lte-sample.sh          read-only: поделить трафик клиента на туннель и direct
 scripts/roam-watch.sh          read-only: за кем закреплена SA и как долго её нет вообще
 scripts/verify.sh              ~45 проверок; аргумент failclose — деструктивное учение
+scripts/apply-events.sh        ставит/снимает наблюдатель (REMOVE=1), туннель не трогает
+scripts/collect-logs.sh        ряды доступности с хоста в logs/ (только чтение на хосте)
 scripts/rollback.sh            откат на обоих хостах, IPsec не трогает
 logs/*.audit.txt               исходное состояние (до любых изменений)
+logs/cloud.ru.events.log       смены состояния узла, одна строка на событие, последние внизу
+logs/cloud.ru.daily.tsv        по строке на сутки: минуты мёртвого маршрута, сессии, fail-close
 docs/settings/                 справочник владельца: значения, где лежат, чем менять, как проверить
 docs/notes/                    для будущих доработок: состояние, решения, backlog, ловушки, логи
 ```
@@ -121,7 +126,9 @@ docs/notes/                    для будущих доработок: сос�
 Две папки документов разделены по читателю: `docs/settings/` — «что сейчас настроено и как
 это потрогать», без истории и обоснований; `docs/notes/` — «почему так, чем доказано и что
 осталось», включая опровергнутые гипотезы, чтобы следующая сессия не приняла их за инструкции.
-Состояние логирования и его пробелы разобраны в `docs/notes/logging.md`.
+Наблюдение за доступностью внедрено 2026-12-02: `cloud/events.sh` копит ряды на хосте,
+`scripts/collect-logs.sh` переносит их сюда. Что именно накопляется, с каким разрешением и
+чего по-прежнему нет — в `docs/notes/logging.md`.
 
 `lists/` и любые `*.key`/`*.pem` в `.gitignore` — приватные ключи WireGuard не
 покидают хосты.

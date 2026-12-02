@@ -105,3 +105,37 @@ ipsec status | grep -c '^"ikev2-cp"'   # 0 = conn не загружен = VPN м
 * остаётся атрибутировать по счётчикам sysfs/xfrm и `ip route get <addr> from <pool> iif <dev>`;
 * на `enp3s0` считаются и прямой трафик, и инкапсулированный, поэтому «direct» как
   разность biased вверх на overhead инкапсуляции — `scripts/lte-sample.sh` это описывает.
+
+## Наблюдение: установлено 2026-12-02 вечером
+
+Снимок состояния после внедрения `events.sh` — чтобы следующая сессия сверялась по числам,
+а не по памяти:
+
+```
+systemctl is-active vpn-chain-events.timer        active      (OnUnitActiveSec=60, AccuracySec=10s)
+systemctl show vpn-chain-events.service -p NRestarts  0
+/opt/vpn-chain/events.sh status                   route=present prefixes=11524 egress_fails=0 clients=0 wg=fresh
+du -sh /var/lib/vpn-chain                         256K,  410 строк events.log, 15 строк daily
+длительность одного прогона sample                0,179 с на 60-секундном цикле (~0,3%)
+```
+
+Ряд за 2026-11-18…12-02 (`logs/cloud.ru.daily.tsv`): `down_minutes` 0,0 тринадцать суток и
+**3,2 минуты 2026-12-02** — три эпизода `tunnel route removed (fail-close engaged)` по
+100, 31 и 61 с, все от учений этого вечера. `client_up` 180 (`VadimPhone` 176,
+`VadimDesktop` 4), `probe_kept` 12, `ikev1_probes` 203 со 145 адресов, `blind` 0,
+`reanchor` 0. 5 из 184 teardown-строк не смогли назвать сертификат: их поднятие старше якоря
+курсора.
+
+`batch_errors` = 5 — это **один** прогон `ip -batch` в 16:23:55Z, а не пять аварий:
+оборванные строки `ru-routes.batch` №558 и №641, каждая даёт пару `Error:` +
+`Command failed`, а `head -5` в `apply.sh` отрезает третьей ошибке её пояснение. Все пять
+строк старше атомарной записи батча (она легла в 20:35Z), в остальные 13 суток — ноль.
+
+Попутно: `apply.sh` на хосте заменён (md5 `a3b70ed…` → `1778aa6…`, бэкап в
+`/opt/vpn-chain/backup/`), `ru-routes.batch` после замены побайтно тот же
+(md5 `05594427c651a02aba1204e3012fa4e1`), осевших `.tmp` нет. `verify.sh failclose`
+перезапускался уже после всего этого — 6/6 PASS, маршрут восстановлен за 5 с.
+
+**Что этот ряд ещё не видит:** аварию короче интервала опроса, если её не залогировал
+`apply.sh`. Учение с ручным `apply.sh down/up` на 5 секунд в `route_transitions` не
+отразилось совсем — это и есть цена разрешения в 60 с, зафиксированная в `logging.md`.

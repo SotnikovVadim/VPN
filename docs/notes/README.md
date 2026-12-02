@@ -9,7 +9,7 @@
 | [`decisions.md`](decisions.md) | принятые решения и их необратимые следствия — что нельзя «улучшить» без переделки половины схемы |
 | [`backlog.md`](backlog.md) | что осталось; у каждого пункта — блокирующее ограничение и цена бездействия |
 | [`pitfalls.md`](pitfalls.md) | ловушки инструментов (LibreSwan 5, iptables, bash, ip-api). Половина «багов» здесь оказывалась ошибкой измерения |
-| [`logging.md`](logging.md) | что сейчас логируется, чего не хватает, чтобы измерять улучшения, а не угадывать |
+| [`logging.md`](logging.md) | что логируется, что внедрено 2026-12-02 и чего в рядах по-прежнему нет |
 
 ## Как возобновить работу
 
@@ -17,6 +17,7 @@
 cd ~/.project/VPN
 git log --oneline -12          # история = журнал работ, единственный достоверный
 git status --short             # должно быть чисто
+bash scripts/collect-logs.sh   # свежего ряда доступности в logs/ (на хосте только читает)
 ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh        # 47 PASS / 0 FAIL
 ssh hetzner.com 'sudo -n bash -s' < scripts/verify-hetzner.sh # 22 PASS / 0 FAIL
 ```
