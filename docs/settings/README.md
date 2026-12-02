@@ -65,7 +65,7 @@
 |---|---|
 | `ip route show table 100 \| wc -l` | ≈ 11524 |
 | `ip rule show` | 100/101 `lookup chain`, 200/201 `unreachable` |
-| `scripts/verify.sh` | 47 PASS / 0 FAIL |
+| `scripts/verify.sh` | 48 PASS / 0 FAIL |
 | `scripts/verify-hetzner.sh` | 22 PASS / 0 FAIL |
 | `scripts/ru-sweep.sh` | 0 адресов «TUNNEL» из 46 |
 | wg0 MTU (обе стороны) | 1420 |

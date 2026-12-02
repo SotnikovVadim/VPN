@@ -6,7 +6,7 @@
 ## 1. «Всё вообще работает?»
 
 ```bash
-ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh          # 47 PASS / 0 FAIL — узел входа, split, fail-close, IPsec
+ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh          # 48 PASS / 0 FAIL — узел входа, split, fail-close, IPsec
 ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh failclose # 44 PASS + 6 проверок учения (короткая реальная авария)
 ssh hetzner.com 'sudo -n bash -s' < scripts/verify-hetzner.sh  # 22 PASS / 0 FAIL — контейнер, транзит, clamp, egress
 ssh cloud.ru   'sudo -n bash -s' < scripts/ru-sweep.sh         # 46 direct / 0 tunnel — российские сервисы не уехали

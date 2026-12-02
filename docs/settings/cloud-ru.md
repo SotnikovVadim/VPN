@@ -142,7 +142,7 @@
 ## Как проверить, что не съехало
 
 ```bash
-ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh           # 47 проверок, ничего не меняет
+ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh           # 48 проверок, ничего не меняет
 ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh failclose  # + учения по fail-close
 ssh cloud.ru 'sudo -n bash -s' < scripts/ru-sweep.sh          # российские сервисы: 0 в туннеле
 ssh cloud.ru 'sudo -n ipsec auto --status | sed -n 1,15p'     # liveness / dpddelay / retransmit-timeout
