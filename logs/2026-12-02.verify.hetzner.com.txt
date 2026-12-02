@@ -1,0 +1,169 @@
+=== temp/vh2.log ===
+
+== container
+  PASS  wg-exit running (running false)
+  info  last log lines:
+          [#] ip link add wg0 type wireguard
+          [#] wg setconf wg0 /dev/fd/63
+          [#] ip -4 address add 100.64.0.2/30 dev wg0
+          [#] ip link set mtu 1420 up dev wg0
+          wg-exit: wg0 is up
+
+== wireguard interface
+  PASS  wg0 exists
+  PASS  wg0 has 100.64.0.2
+  PASS  listening on UDP 443
+  info  peer: ZJX6DH1FNhNpE+CA4aUqM+BKxH0Z+W2PUw2V5YfIJkg= 
+  PASS  handshake from cloud.ru 126 s old
+  info  transfer: ZJX6DH1FNhNpE+CA4aUqM+BKxH0Z+W2PUw2V5YfIJkg=	27360	129792 
+
+== host sysctls (/etc/sysctl.d/99-wg-exit.conf)
+  PASS  ip_forward=1
+  PASS  nf_conntrack_max=65536
+  PASS  hashsize=16384
+  PASS  persisted in sysctl.d
+  PASS  persisted in modprobe.d
+  PASS  answers ICMP echo
+  info  conntrack usage 10
+
+== forwarding rules
+  PASS  FORWARD jumps to WGFWD at position 2
+  PASS  transit from wg0 is accepted
+  PASS  metadata is blocked
+  PASS  provider net is blocked
+  PASS  MASQUERADE for the transit net
+  info  FORWARD policy is -P FORWARD DROP -> the WGFWD accept rule is load-bearing
+
+== egress identity
+  info  as seen by ip-api: {"countryCode":"FI","query":"2.29.96.88"}
+
+== Summary
+  16 passed, 0 failed
+
+=== temp/vh-reboot.log ===
+
+== container
+  PASS  wg-exit running (running false)
+  info  last log lines:
+          wg-exit: taking wg0 down
+          [#] ip link add wg0 type wireguard
+          [#] wg setconf wg0 /dev/fd/63
+          [#] ip -4 address add 100.64.0.2/30 dev wg0
+          [#] ip link set mtu 1420 up dev wg0
+          wg-exit: wg0 is up
+
+== wireguard interface
+  PASS  wg0 exists
+  PASS  wg0 has 100.64.0.2
+  PASS  listening on UDP 443
+  info  peer: ZJX6DH1FNhNpE+CA4aUqM+BKxH0Z+W2PUw2V5YfIJkg= 
+  PASS  handshake from cloud.ru 30 s old
+  info  transfer: ZJX6DH1FNhNpE+CA4aUqM+BKxH0Z+W2PUw2V5YfIJkg=	360900	279276 
+
+== host sysctls (/etc/sysctl.d/99-wg-exit.conf)
+  PASS  ip_forward=1
+  PASS  nf_conntrack_max=131072
+  PASS  hashsize=16384
+  PASS  persisted in sysctl.d
+  PASS  persisted in modprobe.d
+  PASS  answers ICMP echo
+  info  conntrack usage 43
+
+== forwarding rules
+  PASS  FORWARD jumps to WGFWD at position 2
+  PASS  transit from wg0 is accepted
+  PASS  metadata is blocked
+  PASS  provider net is blocked
+  PASS  MASQUERADE for the transit net
+  info  FORWARD policy ACCEPT
+
+== egress identity
+  info  as seen by ip-api: {"countryCode":"FI","query":"2.29.96.88"}
+
+== Summary
+  16 passed, 0 failed
+
+=== temp/transit-after-hetzner-reboot.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 68 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	59621320	9771772 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  PASS  default route present (tunnel considered healthy)
+  PASS  default dev wg0
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+             80 26320 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+             69 21467 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 107/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Real traffic from a synthetic client (192.168.43.253)
+  PASS  foreign traffic exits in Finland: {"countryCode":"FI","query":"2.29.96.88"}
+  info  cloudflare trace: fl=79f260 h=1.1.1.1 ip=2.29.96.88 ts=1796231336.000 visit_scheme=https uag=curl/8.5.0 colo=HEL slive
+  PASS  linkedin.com via tunnel -> HTTP 200
+  PASS  yandex.ru stayed direct (wg0 delta 192 B)
+
+== Summary
+  36 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+

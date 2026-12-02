@@ -1,0 +1,150 @@
+=== temp/lte-timeline.log ===
+time          wg0_tx     wg0_rx      wan_tx      wan_rx  ipsec_sa
+22:13:34           0        160         599         584  0 
+22:13:39         128        128         740         688  0 
+22:13:44           0          0        1066        1590  0 
+22:13:49         212        252         923         576  0 
+22:13:54        1920       5440       21911       21827  0 DPD,IPsec tunnel [
+22:13:59       73040     133216      349279      347705  0 
+22:14:05      116608     379312     1940446     1880158  0 
+22:14:10         496        384        1760        1722  0 
+22:14:15      121920      98176      800405      800228  0 
+22:14:20       35904      39536     1653626     1585863  0 
+22:14:25        8320      15248     1051341     1002905  0 
+22:14:30       29808      29200       84754       85722  0 
+22:14:35      672336     182752      905322      905474  0 
+22:14:40      353712     597104     1006388     1006659  0 
+22:14:45      729744    1247216     2079082     2079526  0 
+22:14:50      281120       8896      310471      310400  0 
+22:14:55      460800      17664      501936      501624  0 
+22:15:00      653024      23648      711731      711706  0 
+22:15:05      456896      19696      508726      508941  0 
+22:15:10       74448       8624       88060       88056  0 
+22:15:15        8864      10208       34630       34638  0 
+22:15:20         512        448        2188        2088  0 
+22:15:25         528        544        2112        2169  0 
+22:15:30        1696       1584        4274        4226  0 
+22:15:35         400        336        1418        1270  0 
+22:15:40         576        592        2410        2444  0 
+22:15:45       24144      27472       56216       56280  0 
+22:15:50        2980       2396        6210        6347  0 
+22:15:55         496        224        1640        1630  0 
+22:16:00       19968      20128       43900       43932  0 
+22:16:05         304        336        1216        1128  0 
+22:16:10        1664       1568        4410        4799  0 
+22:16:15         432        320        1196        1100  0 
+22:16:20         512        528        1876        1784  0 
+22:16:25         400        336        1502        1520  0 
+22:16:30        1696       1584        4024        4259  0 
+22:16:35         720        480        2280        2080  0 
+22:16:40         592        576        2146        2062  0 
+22:16:45         432        320        1358        1290  0 
+22:16:50        1664       1680        4418        4448  0 
+22:16:55         400        416        9097        7401  0 
+22:17:00         544        432        1946        1850  0 
+22:17:05         304        224        1314        1364  0 
+22:17:11        1792       1616        3932        3832  0 
+22:17:16         432        400        1530        1494  0 
+22:17:21         800        656        9958        9702  0 
+22:17:26         400        336        1348        1260  0 
+22:17:31        1696       1584       11071       10114  0 
+22:17:36       33472      76160      117300      117538  0 
+22:17:41         416        336        1720        2011  0 
+22:17:46         848        784        2346        2242  0 
+22:17:51        1844       1772        4412        4428  0 
+22:17:56         304        224        1382        1506  0 
+22:18:01        2976       9904       15414       15426  0 
+22:18:06         704        352        2358        2725  0 
+22:18:11       16848      26800       84980       84293  0 
+22:18:16       15840      28304       49740       50066  0 
+22:18:21       71824      36480      117058      117522  0 
+22:18:26        1504        784        3300        3236  0 
+22:18:31        5184      13104       21416       21877  0 
+== timeline done
+
+=== temp/lte-watch.log ===
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:05:47+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:06:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:08:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: processing IKE_SA_INIT request from 91.78.44.70:UDP/4474 containing SA,KE,Ni,N(NAT_DETECTION_SOURCE_IP),N(NAT_DETECTION_DESTINATION_IP),N(IKEV2_FRAGMENTATION_SUPPORTED),N(SIGNATURE_HASH_ALGORITHMS),N(REDIRECT_SUPPORTED)
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: proposal 1:IKE=AES_CBC_256-HMAC_SHA2_256-HMAC_SHA2_256_128-MODP2048 chosen from remote proposals 1:IKE:ENCR=AES_CBC_256;INTEG=HMAC_SHA2_256_128;PRF=HMAC_SHA2_256;KE=MODP2048[first-match]
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: sent IKE_SA_INIT response to 91.78.44.70:UDP/4474 {cipher=AES_CBC_256 integ=HMAC_SHA2_256_128 prf=HMAC_SHA2_256 ke=MODP2048}, expecting IKE_AUTH, IKE_INTERMEDIATE, or IKE_AUTH (EAP)
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: received first encrypted IKE_AUTH message containing SKF fragment 1 of 4 from 91.78.44.70:UDP/28641, completing Key Exchange computation (SKEYSEED) in the background
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: processing IKE_AUTH request from 91.78.44.70:UDP/28641 containing SK{IDi,CERT,N(INITIAL_CONTACT),CERTREQ,AUTH,CP,SA,TSi,TSr,N(MOBIKE_SUPPORTED),N(NO_ADDITIONAL_ADDRESSES),N(EAP_ONLY_AUTHENTICATION),N(IKEV2_MESSAGE_ID_SYNC_SUPPORTED)} reassembled from 4 fragments
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: responder established IKE SA; authenticated peer certificate 'CN=VadimPhone, O=IKEv2 VPN' and 3072-bit RSASSA-PSS with SHA2_256 digital signature issued by 'CN=IKEv2 VPN CA, O=IKEv2 VPN'
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #2: assigning unused lease 192.168.43.10/32 from addresspool 192.168.43.10-192.168.43.250; addresspool grown from 0 to 1 leases
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #2: proposal 1:ESP=AES_GCM_16_128-ESN:NO SPI=e8998f39 chosen from remote proposals 1:ESP:ENCR=AES_GCM_16_128;ESN=NO[first-match]
+2026-12-02T22:08:46+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #2: responder established Child SA using #1; IPsec tunnel [0.0.0.0/0===192.168.43.10/32] {ESPinUDP=>0xe8998f39 <0x37299de5 xfrm=AES_GCM_16_128 NATD=91.78.44.70:28641 DPD=active}
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Connection reset by peer (errno 104)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:08:51+03:00 vpn pluto[22526]: whack error: Broken pipe (errno 32)
+2026-12-02T22:09:54+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:11:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:12:16+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #2: ESP traffic information: in=6MiB out=33MiB
+2026-12-02T22:12:16+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70 #1: deleting IKE SA (established IKE SA)
+2026-12-02T22:12:16+03:00 vpn pluto[22526]: "ikev2-cp"[1] 91.78.44.70: deleting connection instance with peer 91.78.44.70
+2026-12-02T22:13:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:13:46+03:00 vpn pluto[22526]: freeing root certificate cache
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: processing IKE_SA_INIT request from 91.78.44.70:UDP/25689 containing SA,KE,Ni,N(NAT_DETECTION_SOURCE_IP),N(NAT_DETECTION_DESTINATION_IP),N(IKEV2_FRAGMENTATION_SUPPORTED),N(SIGNATURE_HASH_ALGORITHMS),N(REDIRECT_SUPPORTED)
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: proposal 1:IKE=AES_CBC_256-HMAC_SHA2_256-HMAC_SHA2_256_128-MODP2048 chosen from remote proposals 1:IKE:ENCR=AES_CBC_256;INTEG=HMAC_SHA2_256_128;PRF=HMAC_SHA2_256;KE=MODP2048[first-match]
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: sent IKE_SA_INIT response to 91.78.44.70:UDP/25689 {cipher=AES_CBC_256 integ=HMAC_SHA2_256_128 prf=HMAC_SHA2_256 ke=MODP2048}, expecting IKE_AUTH, IKE_INTERMEDIATE, or IKE_AUTH (EAP)
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: received first encrypted IKE_AUTH message containing SKF fragment 1 of 4 from 91.78.44.70:UDP/31117, completing Key Exchange computation (SKEYSEED) in the background
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: processing IKE_AUTH request from 91.78.44.70:UDP/31117 containing SK{IDi,CERT,N(INITIAL_CONTACT),CERTREQ,AUTH,CP,SA,TSi,TSr,N(MOBIKE_SUPPORTED),N(NO_ADDITIONAL_ADDRESSES),N(EAP_ONLY_AUTHENTICATION),N(IKEV2_MESSAGE_ID_SYNC_SUPPORTED)} reassembled from 4 fragments
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: adding the CA+root cert O=IKEv2 VPN,CN=IKEv2 VPN CA
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: responder established IKE SA; authenticated peer certificate 'CN=VadimPhone, O=IKEv2 VPN' and 3072-bit RSASSA-PSS with SHA2_256 digital signature issued by 'CN=IKEv2 VPN CA, O=IKEv2 VPN'
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #4: assigning unused lease 192.168.43.10/32 from addresspool 192.168.43.10-192.168.43.250
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #4: proposal 1:ESP=AES_GCM_16_128-ESN:NO SPI=d61b8448 chosen from remote proposals 1:ESP:ENCR=AES_GCM_16_128;ESN=NO[first-match]
+2026-12-02T22:13:54+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #4: responder established Child SA using #3; IPsec tunnel [0.0.0.0/0===192.168.43.10/32] {ESPinUDP=>0xd61b8448 <0xf7a14e72 xfrm=AES_GCM_16_128 NATD=91.78.44.70:31117 DPD=active}
+2026-12-02T22:14:54+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:16:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:18:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:18:54+03:00 vpn pluto[22526]: freeing root certificate cache
+2026-12-02T22:19:54+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:21:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:23:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:23:46+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #4: ESP traffic information: in=6MiB out=26MiB
+2026-12-02T22:23:46+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70 #3: deleting IKE SA (established IKE SA)
+2026-12-02T22:23:46+03:00 vpn pluto[22526]: "ikev2-cp"[2] 91.78.44.70: deleting connection instance with peer 91.78.44.70
+2026-12-02T22:24:54+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:26:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: processing IKE_SA_INIT request from 91.78.44.70:UDP/28058 containing SA,KE,Ni,N(NAT_DETECTION_SOURCE_IP),N(NAT_DETECTION_DESTINATION_IP),N(IKEV2_FRAGMENTATION_SUPPORTED),N(SIGNATURE_HASH_ALGORITHMS),N(REDIRECT_SUPPORTED)
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: proposal 1:IKE=AES_CBC_256-HMAC_SHA2_256-HMAC_SHA2_256_128-MODP2048 chosen from remote proposals 1:IKE:ENCR=AES_CBC_256;INTEG=HMAC_SHA2_256_128;PRF=HMAC_SHA2_256;KE=MODP2048[first-match]
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: sent IKE_SA_INIT response to 91.78.44.70:UDP/28058 {cipher=AES_CBC_256 integ=HMAC_SHA2_256_128 prf=HMAC_SHA2_256 ke=MODP2048}, expecting IKE_AUTH, IKE_INTERMEDIATE, or IKE_AUTH (EAP)
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: received first encrypted IKE_AUTH message containing SKF fragment 1 of 4 from 91.78.44.70:UDP/19290, completing Key Exchange computation (SKEYSEED) in the background
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: processing IKE_AUTH request from 91.78.44.70:UDP/19290 containing SK{IDi,CERT,N(INITIAL_CONTACT),CERTREQ,AUTH,CP,SA,TSi,TSr,N(MOBIKE_SUPPORTED),N(NO_ADDITIONAL_ADDRESSES),N(EAP_ONLY_AUTHENTICATION),N(IKEV2_MESSAGE_ID_SYNC_SUPPORTED)} reassembled from 4 fragments
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: adding the CA+root cert O=IKEv2 VPN,CN=IKEv2 VPN CA
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: responder established IKE SA; authenticated peer certificate 'CN=VadimPhone, O=IKEv2 VPN' and 3072-bit RSASSA-PSS with SHA2_256 digital signature issued by 'CN=IKEv2 VPN CA, O=IKEv2 VPN'
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #6: assigning unused lease 192.168.43.10/32 from addresspool 192.168.43.10-192.168.43.250
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #6: proposal 1:ESP=AES_GCM_16_128-ESN:NO SPI=65a95edb chosen from remote proposals 1:ESP:ENCR=AES_GCM_16_128;ESN=NO[first-match]
+2026-12-02T22:27:49+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #6: responder established Child SA using #5; IPsec tunnel [0.0.0.0/0===192.168.43.10/32] {ESPinUDP=>0x65a95edb <0x1c9ae20e xfrm=AES_GCM_16_128 NATD=91.78.44.70:19290 DPD=active}
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #6: ESP traffic information: in=126KiB out=184KiB
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70 #5: deleting IKE SA (established IKE SA)
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[3] 91.78.44.70: deleting connection instance with peer 91.78.44.70
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: processing IKE_SA_INIT request from 95.130.129.24:UDP/13094 containing SA,KE,Ni,N(NAT_DETECTION_SOURCE_IP),N(NAT_DETECTION_DESTINATION_IP),N(IKEV2_FRAGMENTATION_SUPPORTED),N(SIGNATURE_HASH_ALGORITHMS),N(REDIRECT_SUPPORTED)
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: proposal 1:IKE=AES_CBC_256-HMAC_SHA2_256-HMAC_SHA2_256_128-MODP2048 chosen from remote proposals 1:IKE:ENCR=AES_CBC_256;INTEG=HMAC_SHA2_256_128;PRF=HMAC_SHA2_256;KE=MODP2048[first-match]
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: sent IKE_SA_INIT response to 95.130.129.24:UDP/13094 {cipher=AES_CBC_256 integ=HMAC_SHA2_256_128 prf=HMAC_SHA2_256 ke=MODP2048}, expecting IKE_AUTH, IKE_INTERMEDIATE, or IKE_AUTH (EAP)
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: received first encrypted IKE_AUTH message containing SKF fragment 1 of 4 from 95.130.129.24:UDP/9003, completing Key Exchange computation (SKEYSEED) in the background
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: processing IKE_AUTH request from 95.130.129.24:UDP/9003 containing SK{IDi,CERT,N(INITIAL_CONTACT),CERTREQ,AUTH,CP,SA,TSi,TSr,N(MOBIKE_SUPPORTED),N(NO_ADDITIONAL_ADDRESSES),N(EAP_ONLY_AUTHENTICATION),N(IKEV2_MESSAGE_ID_SYNC_SUPPORTED)} reassembled from 4 fragments
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #7: responder established IKE SA; authenticated peer certificate 'CN=VadimPhone, O=IKEv2 VPN' and 3072-bit RSASSA-PSS with SHA2_256 digital signature issued by 'CN=IKEv2 VPN CA, O=IKEv2 VPN'
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #8: assigning unused lease 192.168.43.10/32 from addresspool 192.168.43.10-192.168.43.250
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #8: proposal 1:ESP=AES_GCM_16_128-ESN:NO SPI=1b461034 chosen from remote proposals 1:ESP:ENCR=AES_GCM_16_128;ESN=NO[first-match]
+2026-12-02T22:28:13+03:00 vpn pluto[22526]: "ikev2-cp"[4] 95.130.129.24 #8: responder established Child SA using #7; IPsec tunnel [0.0.0.0/0===192.168.43.10/32] {ESPinUDP=>0x1b461034 <0x0b17e61b xfrm=AES_GCM_16_128 NATD=95.130.129.24:9003 DPD=active}
+2026-12-02T22:28:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:29:54+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:31:34+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+2026-12-02T22:33:13+03:00 vpn pluto[22526]: freeing root certificate cache
+2026-12-02T22:33:14+03:00 vpn pluto[22526]: systemd watchdog: sending action: watchdog, status 0
+

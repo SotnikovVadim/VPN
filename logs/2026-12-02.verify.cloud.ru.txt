@@ -1,0 +1,539 @@
+=== temp/vfc.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 15 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	130100	45636 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  info  no default route -> fail-close is armed right now
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+              0     0 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 13/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Summary
+  31 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  FAIL  ssh path intact (wanted /via 192.144.14.1/, got: local 192.144.14.239 dev lo table local src 192.144.14.239 uid 0 )
+vpn-chain: tunnel route added (peer reachable)
+  FAIL  the tunnel did not come back
+
+=== temp/vfc2.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 94 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	604	820 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  info  no default route -> fail-close is armed right now
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+              0     0 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 14/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Summary
+  31 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  PASS  ssh path intact
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+vpn-chain: tunnel route added (peer reachable)
+  FAIL  the tunnel did not come back in 40 s: link=21: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqu hs=OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	1796229636 
+
+=== temp/vfc3.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 63 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	1976	2280 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  PASS  default route present (tunnel considered healthy)
+  PASS  default dev wg0
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+              0     0 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 14/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Summary
+  33 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  PASS  ssh path intact
+vpn-chain: tunnel route added (peer reachable)
+  PASS  tunnel route restored in 5 s
+
+=== temp/verify-3feat.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 37 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	557276	41380 
+  PASS  ping over the tunnel
+  PASS  egress beyond the exit (1.1.1.1 answered through wg0)
+  info  egress strikes: 0 (route withdraws at 2)
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11523 direct RU prefixes installed
+  PASS  default route present (tunnel considered healthy)
+  PASS  default dev wg0
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+              0     0 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 17/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="77.88.8.8 1.1.1.1"  modecfgdns="77.88.8.8 1.1.1.1" 
+  info  ms-dns: ms-dns 77.88.8.8 ms-dns 1.1.1.1 
+sed: -e expression #2, char 5: unterminated `s' command
+  info  no modecfgdns found
+
+== Direct-bypass hosts
+  PASS  chat.qwen.ai (8.209.5.182) -> direct
+  PASS  chat.qwen.ai (8.209.7.101) -> direct
+  PASS  auth.qwen.ai (8.209.5.182) -> direct
+  PASS  auth.qwen.ai (8.209.7.101) -> direct
+  PASS  api.qwen.ai (8.209.5.254) -> direct
+  PASS  api.qwen.ai (8.209.6.122) -> direct
+  PASS  token-plan.ap-southeast-1.maas.aliyuncs.com (43.98.173.108) -> direct
+  PASS  token-plan.ap-southeast-1.maas.aliyuncs.com (47.84.193.37) -> direct
+
+== Summary
+  42 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    dig +short chat.qwen.ai                                 -> answers, from the RU resolver
+    curl -s https://chat.qwen.ai                            -> must be cloud.ru, NOT Hetzner
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+    With Hetzner stopped: yandex.ru must still open (the primary resolver is direct)
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  PASS  chat.qwen.ai still direct with the tunnel down
+  PASS  ssh path intact
+vpn-chain: tunnel route added (peer reachable)
+  PASS  tunnel route restored in 5 s
+
+=== temp/verify-after-reboot.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 28 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	43948	32180 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  PASS  default route present (tunnel considered healthy)
+  PASS  default dev wg0
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+            101 27520 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+             76 39485 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+            112 39898 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 62/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Summary
+  33 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  PASS  ssh path intact
+vpn-chain: tunnel route added (peer reachable)
+  PASS  tunnel route restored in 5 s
+
+=== temp/verify-sources.log ===
+
+== WireGuard tunnel
+  PASS  wg0 exists
+  PASS  wg0 is admin-up
+  PASS  handshake 54 s old
+  PASS  endpoint is 2.29.96.88:443
+  info  transfer: OAA0I5uuYLq47pL/kX7dY2OrkMcLatzgrOpSYxcmvis=	143804	79148 
+  PASS  ping over the tunnel
+
+== Policy rules
+  PASS  prio 100: from 192.168.43.0/24 -> table 100
+  PASS  prio 200: fail-close rule for 192.168.43.0/24
+  PASS  prio 101: from 192.168.42.0/24 -> table 100
+  PASS  prio 201: fail-close rule for 192.168.42.0/24
+  PASS  table 100 named 'chain'
+
+== Routing table 100
+  PASS  11517 direct RU prefixes installed
+  PASS  default route present (tunnel considered healthy)
+  PASS  default dev wg0
+  PASS  main table carries only the transit 100.64.0.0/30 connected route
+  PASS  main default still via 192.144.14.1
+
+== Netfilter
+  PASS  chain VPNCHAIN exists
+  PASS  FORWARD jump at position 2 precedes the terminating DROP (12)
+  PASS  NAT 192.168.43.0/24 out via wg0
+  PASS  NAT 192.168.42.0/24 out via wg0
+  PASS  hwdsl2 NAT rule untouched
+  info  nat rules for 192.168.43.0/24: 2
+  info  nat rules for 192.168.42.0/24: 2
+  info  VPNCHAIN counters:
+          Chain VPNCHAIN (1 references)
+           pkts bytes target     prot opt in     out     source               destination         
+              0     0 ACCEPT     0    --  *      wg0     192.168.43.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.43.0/24      ctstate RELATED,ESTABLISHED
+              0     0 ACCEPT     0    --  *      wg0     192.168.42.0/24      0.0.0.0/0           
+              0     0 ACCEPT     0    --  wg0    *       0.0.0.0/0            192.168.42.0/24      ctstate RELATED,ESTABLISHED
+              0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+== Sysctls
+  PASS  ip_forward=1
+  PASS  enp3s0 rp_filter=0
+  PASS  wg0 rp_filter=0
+  info  conntrack 20/131072
+
+== Split decisions for a client at 192.168.43.10
+  PASS  foreign 13.107.42.14 -> tunnel
+  PASS  foreign 93.184.215.14 -> tunnel
+  PASS  RU 5.255.255.5 -> direct
+  PASS  RU 77.88.55.242 -> direct
+  PASS  RU 185.32.187.114 -> direct
+  PASS  telegram 149.154.167.91 -> tunnel
+  PASS  telegram 149.154.175.53 -> tunnel
+  PASS  telegram 185.76.151.112 -> tunnel
+  PASS  telegram 91.108.56.212 -> tunnel
+  PASS  host-origin traffic stays direct
+
+== IPsec layer (expected untouched)
+  info  ipsec.service: active
+  info  xl2tpd.service: active
+  info  SAs now: 0
+  info  modecfgdns:  modecfgdns="1.1.1.1 9.9.9.9"  modecfgdns="1.1.1.1 9.9.9.9" 
+  info  ms-dns: ms-dns 1.1.1.1 ms-dns 9.9.9.9 
+
+== Summary
+  33 passed, 0 failed
+
+  Device side, after connecting to cloud.ru over IPsec:
+    curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
+    curl -sI https://www.linkedin.com                       -> 200/301, no reset
+    dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
+    Telegram text + voice + a call; on cloud.ru:
+      tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
+    Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+
+== Fail-close drill (disruptive, self-restoring)
+  PASS  default route withdrawn
+  PASS  foreign traffic dies locally
+  PASS  RU traffic still direct
+  PASS  ssh path intact
+vpn-chain: tunnel route added (peer reachable)
+  PASS  tunnel route restored in 5 s
+

@@ -1,0 +1,26 @@
+=== temp/ru-prefixes-weekly.log ===
+--- weekly pass (--all) ---
+fetch ok: https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest (168249 lines, 11485 RU records)
+weekly pass: polling the other four registries
+fetch ok: https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest (89959 lines, 0 RU records)
+cached 0 prefixes from delegated-apnic-latest
+fetch ok: https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest (205739 lines, 0 RU records)
+cached 0 prefixes from delegated-arin-extended-latest
+fetch ok: https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest (48590 lines, 0 RU records)
+cached 0 prefixes from delegated-lacnic-latest
+fetch ok: https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest (10038 lines, 0 RU records)
+cached 0 prefixes from delegated-afrinic-latest
+removed 0 stale direct routes
+installed 11517 prefixes into table 100
+elapsed 85.61 s
+
+=== temp/ru-prefixes-hosts.log ===
+direct host chat.qwen.ai -> 8.209.5.182 8.209.7.101 
+direct host auth.qwen.ai -> 8.209.5.182 8.209.7.101 
+direct host api.qwen.ai -> 8.209.5.254 8.209.6.122 
+direct host token-plan.ap-southeast-1.maas.aliyuncs.com -> 43.98.173.108 47.84.193.37 
+fetch ok: https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest (168249 lines, 11485 RU records)
+daily pass: RIPE only (extra registries are polled on Sundays, or with --all)
+removed 0 stale direct routes
+installed 11523 prefixes into table 100
+
