@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(raw.githubusercontent.com)",
+      "WebFetch(api.github.com)",
+      "WebFetch(rest.api.ripe.net)",
+      "WebFetch(libreswan.org)",
+      "Read(//home/vadim/.qwen/tmp/129c4c988f15e2f0d732d15652da64103e1cca885093f8bb32e87935e7529143/web_fetch_8848e164acbb.output/**)"
+    ]
+  },
+  "$version": 4
+}
