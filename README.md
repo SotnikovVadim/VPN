@@ -132,7 +132,8 @@ Hetzner Cloud Firewall (включён, на самой машине локал�
 |---|---|
 | `scripts/verify.sh failclose` | 33 PASS / 0 FAIL |
 | `scripts/verify-hetzner.sh` | 16 PASS / 0 FAIL |
-| direct-префиксы в table 100 | 11517, из RIPE+APNIC без отклонённых CIDR |
+| direct-префиксы в table 100 | 11517, без отклонённых CIDR; все они дают только RIPE (11485 записей CC=RU), у APNIC/ARIN/LACNIC/AFRINIC — ноль |
+| расписание списков | ежедневный прогон = один RIPE, 133 с; `--all` = все пять реестров, 86 с; кеш недельных источников проверен на синтетическом префиксе — в daily-прогоне он попал в direct, после опустошения кеша был удалён как stale |
 | синтетический клиент 192.168.43.253 | наружу — `{"countryCode":"FI","query":"2.29.96.88"}`, Cloudflare `colo=HEL` |
 | linkedin.com через туннель | HTTP 200 |
 | yandex.ru | остался прямым (дельта wg0 — 288 байт) |
