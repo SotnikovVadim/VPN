@@ -13,6 +13,7 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 
 LISTS="$DIR/lists"
 MIN_PREFIXES=5000          # sanity floor: a truncated download must never widen the tunnel
+MAX_TIME=${MAX_TIME:-1200} # ftp.apnic.net answers at ~70 KB/s from Moscow
 SOURCES=(
   "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest"
   "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest"
@@ -24,7 +25,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 got=0
 for u in "${SOURCES[@]}"; do
   f="$TMP/$(basename "$u")"
-  if curl -fsS --max-time 180 -o "$f" "$u"; then
+  if curl -fsS --retry 2 --max-time "$MAX_TIME" -o "$f" "$u"; then
     got=$((got + 1))
     printf 'fetch ok: %s (%s lines)\n' "$u" "$(wc -l < "$f")"
   else
@@ -36,17 +37,29 @@ if [ "$got" -eq 0 ]; then
   exit 1
 fi
 
-# CC=RU records -> CIDR notation
+# CC=RU records -> CIDR notation.
+#
+# The address_count in a delegation record is not always aligned to the prefix it
+# implies (live sample from 2026-12-02: "ripencc|RU|ipv4|157.22.164.0|2048" would
+# be 157.22.164.0/21, which is not a valid prefix and "ip route" rejects it).
+# Rather than dropping those networks - they are Russian and would silently detour
+# through the exit - the range is expanded into the minimal set of valid CIDRs.
 : > "$TMP/ru.raw"
 for f in "$TMP"/delegated-*; do
   [ -f "$f" ] || continue
   awk -F'|' '
-    function cnt2len(c,  l) { l = 32; while (c > 1) { c = c / 2; l-- } return l }
-    $3 == "ipv4" && $2 == "RU" && $4 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ &&
-    $5 + 0 > 0 && ($5 + 0) % 1 == 0 && and_ok($5) {
-      printf "%s/%d\n", $4, cnt2len($5 + 0)
+    function ip2n(s,  a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
+    function n2ip(b) { return int(b/16777216) "." int(b/65536)%256 "." int(b/256)%256 "." int(b%256) }
+    function plen(size,  l) { l = 32; while (size > 1) { size = size / 2; l-- } return l }
+    $3 == "ipv4" && $2 == "RU" && $4 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $5 + 0 > 0 {
+      b = ip2n($4); n = int($5)
+      while (n > 0) {
+        size = 1
+        while (size * 2 <= n && (b % (size * 2)) == 0) size = size * 2
+        printf "%s/%d\n", n2ip(b), plen(size)
+        b = b + size; n = n - size
+      }
     }
-    function and_ok(c) { c = c + 0; while (c > 1) { if (c % 2) return 0; c = c / 2 } return 1 }
   ' "$f" >> "$TMP/ru.raw"
 done
 
@@ -58,7 +71,7 @@ sort -u "$TMP/ru.raw" "$TMP/extra" > "$TMP/all"
 
 # an always-wg entry must win over RU prefixes it contains, otherwise longest
 # prefix match would still send those /24s direct
-awk '
+awk -v AW="$TMP/always" '
   function ip2n(s,  a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
   BEGIN {
     na = 0
@@ -75,7 +88,7 @@ awk '
     }
     print $1
   }
-' AW="$TMP/always" "$TMP/all" > "$LISTS/ru-prefixes.new"
+' "$TMP/all" > "$LISTS/ru-prefixes.new"
 
 cnt=$(wc -l < "$LISTS/ru-prefixes.new")
 if [ "$cnt" -lt "$MIN_PREFIXES" ]; then

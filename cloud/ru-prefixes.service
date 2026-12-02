@@ -4,4 +4,5 @@ Description=Refresh the RU prefix set used for direct routing
 [Service]
 Type=oneshot
 ExecStart=/opt/vpn-chain/ru-prefixes.sh
-TimeoutStartSec=600
+# ftp.apnic.net answers at ~70 KB/s from Moscow and the file is tens of MB
+TimeoutStartSec=3600
