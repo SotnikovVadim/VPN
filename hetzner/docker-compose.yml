@@ -1,0 +1,27 @@
+services:
+  wg-exit:
+    build: .
+    image: vpnchain/wg-exit:1
+    container_name: wg-exit
+    restart: unless-stopped
+    # host netns: wg0 must be able to forward traffic that arrived from the
+    # outside world; a bridge netns would add a second NAT hop and break roaming
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_MODULE      # modprobe wireguard / ip_tunnel
+      - SYS_ADMIN       # sysctl ip_forward, nf_conntrack_max
+    environment:
+      IF: wg0
+      WG_NET: 100.64.0.0/30
+      CHAIN: WGFWD
+      CONNTRACK_MAX: "65536"
+    volumes:
+      - /opt/wg-exit/wg0.conf:/etc/wireguard/wg0.conf:ro
+      - /lib/modules:/lib/modules:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
