@@ -202,3 +202,78 @@ EOS
 ровно десять минут без VPN. Чтобы не ждать — выключить/включить профиль на телефоне и проверить
 `https://api.ipify.org` (п.4). Сам рестарт ряд доступности не увидит: `down_minutes` считает
 маршрут, а не демон (`docs/notes/logging.md`, пункт 6).
+
+## 10. Выпустить клиента / отозвать клиента
+
+Проверено 2026-12-03 на выпуске `Mother` и `Elizaveta` **при живом клиенте в туннеле**: сервис
+не перезапускается, SA не рвётся (`logs/2026-12-03.certs.cloud.ru.txt`). Средство — `ikev2.sh`
+(`/usr/bin/ikev2.sh` → `/opt/src/ikev2.sh`, обновлён вместе с LibreSwan), а **не** `vpnsetup.sh`.
+
+```bash
+# 0) состояние базы и живые SA — до
+ssh cloud.ru 'sudo -n ikev2.sh --listclients'
+ssh cloud.ru 'sudo -n certutil -K -d sql:/etc/ipsec.d | grep -c rsa'
+ssh cloud.ru 'sudo -n ipsec briefstatus'                    # IKE SAs: total(N) — это клиенты
+
+# 1) бэкап того, что меняется (NSS-база целиком, а не только списки)
+ssh cloud.ru 'sudo -n bash -s' <<'EOS'
+B=/root/vpn-backup-certs-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p $B && chmod 700 $B
+cp -a /etc/ipsec.d/{cert9,key4}.db /etc/ipsec.d/passwd /etc/ipsec.d/pkcs11.txt $B/
+cp -a /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets $B/
+certutil -L -d sql:/etc/ipsec.d > $B/nss-list.txt 2>&1
+crlutil -L -d sql:/etc/ipsec.d -n "IKEv2 VPN CA" > $B/crl-before.txt 2>&1
+md5sum /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets > $B/md5-files.txt
+printf '%s\n' $B > /root/vpn-backup-certs-latest
+EOS
+
+# 2) выпуск: отдельный пароль на каждый профиль, чтобы утечка одного не вскрывала другой
+ssh cloud.ru 'sudo -n bash -c "rm -f /etc/ipsec.d/.vpnconfig; VPN_PROTECT_CONFIG=yes ikev2.sh --addclient Mother"' < /dev/null
+#    скрипт напечатает пароль и пути /home/vadim/Mother.{p12,sswan,mobileconfig}
+
+# 3) скачать в проект (каталог certs/ вне git: в .sswan/.mobileconfig ключ зашит base64)
+mkdir -p certs && chmod 700 certs && scp 'cloud.ru:/home/vadim/Mother.*' certs/
+
+# 4) проверить, что локальный файл — тот же сертификат, что на сервере
+ssh cloud.ru 'sudo -n certutil -L -d sql:/etc/ipsec.d -n Mother' | sed -n '/Serial Number/,+1p;/Not After/p'
+openssl pkcs12 -in certs/Mother.p12 -passin pass:<тот_пароль> -nokeys -clcerts | openssl x509 -noout -serial -subject -issuer
+
+# 5) убедиться, что демон и конфиги не шелохнулись, и убрать пароль с сервера
+ssh cloud.ru 'sudo -n bash -s' <<'EOS'
+pgrep -a pluto; systemctl show ipsec.service -p NRestarts; ipsec briefstatus | sed -n 2,3p
+md5sum /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets
+EOS
+ssh cloud.ru 'sudo -n rm -f /etc/ipsec.d/.vpnconfig'
+ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh          # 48 passed, 0 failed
+```
+
+Отзыв — в этом порядке и только так:
+
+```bash
+ssh cloud.ru 'sudo -n ikev2.sh --revokeclient Mother'          # CRL + ipsec crls, без рестарта
+ssh cloud.ru 'sudo -n ikev2.sh --deleteclient Mother' --yes    # убрать сертификат и ключ из базы
+ssh cloud.ru 'sudo -n crlutil -L -d sql:/etc/ipsec.d -n "IKEv2 VPN CA"'   # серий обязан появиться
+```
+
+`--deleteclient` сам по себе доступ **не** убирает (клиент со своим `.p12` продолжит
+подключаться) — об этом скрипт пишет предупреждение, и это подтверждено журналом 2025 года.
+Бесплатная проверка отзыва без устройства: `--exportclient` на отозванный ник отказывает
+(`Certificate '…' has been revoked`).
+
+Почему рестарт не нужен (прочитано в коде до запуска): `export_client_config` вызывает
+`update_ikev2_conf`, тот матчит `ike=aes256-sha2,aes128-sha2,aes256-sha1,aes128-sha1$` с якорем
+по концу строки, а наша начинается с `aes_gcm_c_256-…` — значит ни `sed`, ни
+`restart_ipsec_service`. `--revokeclient` зовёт только `ipsec crls`.
+
+Не запускать: `--removeikev2` (снесёт CA, серверный сертификат и конфиг) и `vpnsetup.sh`.
+
+Откат копией базы возможен **пока в CRL не появилась запись**: удаление ника из `cert9.db` не
+убирает его из уже подписанного списка, а переподписать список задним числом нечем.
+
+```bash
+ssh cloud.ru 'sudo -n bash -s' <<'EOS'
+B=$(cat /root/vpn-backup-certs-latest); service ipsec stop
+cp -a $B/cert9.db $B/key4.db $B/passwd $B/pkcs11.txt /etc/ipsec.d/
+cp -a $B/ipsec.conf /etc/ipsec.conf; cp -a $B/ikev2.conf /etc/ipsec.d/ikev2.conf; cp -a $B/ipsec.secrets /etc/ipsec.secrets
+service ipsec restart; ipsec status | grep -c '^"ikev2-cp"'
+EOS
+```

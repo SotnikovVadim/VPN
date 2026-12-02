@@ -1,0 +1,102 @@
+cloud.ru — выпуск двух клиентов и отзыв vpnclient. 2026-12-03, 21:46–21:50 UTC
+==============================================================================
+
+Ничего секретного в этом файле нет: только серийники, хеши файлов и состояния демонов.
+Пароли от новых .p12 — в certs/README.md, этот каталог вне git.
+
+## Найденное до работы: vpnclient был отозван ещё в 2025-10-03
+
+crlutil -L -d sql:/etc/ipsec.d -n "IKEv2 VPN CA"
+
+    Version: 2 (0x1)
+    Issuer: "O=IKEv2 VPN,CN=IKEv2 VPN CA"
+    This Update: Fri Oct 03 11:37:08 2025
+    Entry 1 (0x1): Serial 00:c8:07:b7:04  Revocation Date: Fri Oct 03 11:37:08 2025
+
+00:c8:07:b7:04 — это серий vpnclient. Поля Next Update в CRL нет, то есть список не
+просрочивается. Раншее утверждение этой сессии («в базе нет ни одного CRL») было ошибкой:
+CRL искался в certutil -L и в каталоге /etc/ipsec.d/crls, а он лежит в cert9.db и
+смотрится только crlutil. Это опровергает более раннее утверждение той же сессии
+(«в базе нет ни одного CRL») — см. pitfalls.md.
+
+Журнал pluto даёт готовый A/B-опыт на этом же хосте, без рестарта (везде pluto[1002]):
+
+    2025-10-03T14:20:04+03  "ikev2-cp"[1] 79.139.222.144 #1: responder established IKE SA; authenticated peer certificate 'CN=vpnclient, O=IKEv2 VPN'
+    2025-10-03T14:22:12+03  ... #3: authenticated peer certificate 'CN=vpnclient'
+    2025-10-03T14:33:37+03  ... #5: authenticated peer certificate 'CN=vpnclient'   (213.87.160.107)
+    2025-10-03T14:45:48+03  ... #7: NSS: ERROR: IPsec certificate O=IKEv2 VPN,CN=IKEv2 VPN CA invalid: SEC_ERROR_REVOKED_CERTIFICATE: Peer's Certificate has been revoked.
+    2025-10-03T14:45:48+03  ... #7: authentication failed: no certificate matched RSASSA-PSS with SHA2_256 and 'CN=vpnclient, O=IKEv2 VPN'
+    2025-10-03T14:46:07+03  ... #9: SEC_ERROR_REVOKED_CERTIFICATE (тот же адрес, тот же сертификат)
+
+Отзыв в CRL датирован 11:37:08 UTC = 14:37:08 MSK — ровно между последним принятым
+подключением (14:33:37 MSK) и первым отклонённым (14:45:48 MSK). Вывод: LibreSwan 5
+проверяет CRL из NSS-базы при аутентификации, рестарт pluto для этого не нужен.
+Стартовая строка "CRL fetch support [disabled]" (45 таких в архиве журнала) относится к
+ЗАГРУЗКЕ списка по CDP-URL, а не к проверке локального CRL.
+
+## Ход работы
+
+1. Бэкап: /root/vpn-backup-certs-20261202T214647Z — cert9.db, key4.db, passwd, pkcs11.txt,
+   ipsec.conf, ikev2.conf, ipsec.secrets, nss-list.txt, nss-keys.txt, crl-before.txt,
+   briefstatus-before.txt, pluto-before.txt, md5-files.txt. Каталог 0700.
+2. bash /opt/src/ikev2.sh --addclient Mother   (VPN_PROTECT_CONFIG=yes) -> exit 0
+3. bash /opt/src/ikev2.sh --addclient Elizaveta (VPN_PROTECT_CONFIG=yes) -> exit 0
+   Перед каждым выпуском rm -f /etc/ipsec.d/.vpnconfig, чтобы пароли не повторялись.
+4. bash /opt/src/ikev2.sh --exportclient vpnclient -> "Error: Certificate 'vpnclient' has
+   been revoked." Скрипт сам читает CRL. Тестовый зонд не создан, лишнего ключа на диске нет.
+5. bash /opt/src/ikev2.sh --deleteclient vpnclient --yes -> exit 0
+6. rm -f /etc/ipsec.d/.vpnconfig (перед работой файла не было — состояние восстановлено)
+
+## Замеренное состояние после
+
+certutil -L: IKEv2 VPN CA (CTu,u,u), 192.144.14.239, VadimPhone, VadimDesktop,
+SergeyDesktop, SergeyPhone, Mother, Elizaveta — 6 клиентских, vpnclient нет.
+certutil -K: 8 ключей RSA (было 7: минус vpnclient, плюс два новых).
+crlutil: 1 отзыв (00:c8:07:b7:04).
+
+Новые сертификаты (certutil -L -n):
+
+    Mother      serial 00:cc:35:b2:a6  O=IKEv2 VPN,CN=Mother      2026-12-02 21:47:01 -> 2036-12-02 21:47:01
+    Elizaveta   serial 00:cc:35:b2:bd  O=IKEv2 VPN,CN=Elizaveta   2026-12-02 21:47:13 -> 2036-12-02 21:47:13
+
+Оба: issuer "O=IKEv2 VPN,CN=IKEv2 VPN CA", RSA 3072 (Modulus 3072 bit), EKU
+serverAuth+clientAuth, KU digitalSignature+keyEncipherment, срок 120 месяцев (дефолт скрипта).
+
+Демон и конфиг не тронуты (главная проверка — выпуск клиента не должен рвать SA):
+
+    pluto: 67740 /usr/local/libexec/ipsec/pluto --config /etc/ipsec.conf --nofork  (до и после — тот же PID)
+    systemctl show ipsec.service -p NRestarts = 0
+    ipsec briefstatus: IKE SAs total(1) authenticated(1); IPsec SAs total(1)   (до и после)
+    md5 /etc/ipsec.conf    390c92552bd40d414126f25bcb49d689  = бэкап
+    md5 /etc/ipsec.d/ikev2.conf 73829a2264280bbd7a28f8b9f7912465 = бэкап
+    md5 /etc/ipsec.secrets a6f937c7df66f85f0127fccf05671345 = бэкап
+
+Причина, по которой рестарта нет (прочитано в /opt/src/ikev2.sh до запуска):
+export_client_config вызывает update_ikev2_conf, а тот срабатывает только на строку
+`ike=aes256-sha2,aes128-sha2,aes256-sha1,aes128-sha1$` — с якорем по концу строки. Наша
+строка начинается с aes_gcm_c_256-hmac_sha2_256-ecp_256, то есть grep не матчится, sed не
+выполняется, restart_ipsec_service не вызывается. Замер подтвердил чтение кода.
+
+## Проверка скопированных профилей
+
+md5 совпадают сервер <-> локально (certs/, 18 файлов = 6 клиентов x p12/sswan/mobileconfig):
+
+    dafd49bc9b45726de9f067351a94feca  Elizaveta.p12
+    09bfa2df5b33d4049075e518f2d42dc7  Mother.p12
+    c8cca469c4482ef816f6352c756922f8  SergeyDesktop.p12
+    0fdbc93a602a943330407411bd888350  SergeyPhone.p12
+    a65f0a95fb8820f7b0ac3000d0977872  VadimDesktop.p12
+    151b9c1cff75b4f475e909c2c302fe41  VadimPhone.p12
+
+openssl pkcs12: серийники внутри файлов равны NSS (CC35B2A6, CC35B2BD, C807EFF1, C807F008,
+C807F043, C807F01E), отпечаток CA во всех = 2A642248C940FF5F..., у новых двух файл
+открывается только с паролем, старые четыре открываются пустым.
+Вложенный в .sswan base64 равен по длине соответствующему .p12 (4322/4344/... байт).
+В .mobileconfig новых клиентов пароля нет (iOS спросит), у четырёх старых пароль вшит
+открытым текстом — следствие выпуска без VPN_PROTECT_CONFIG в 2025.
+
+## Что осталось непроверенным
+
+Подключение Mother/Elizaveta живым устройством. Серверная часть подтверждена (сертификат,
+цепочка, профиль, адрес сервера 192.144.14.239), но «аутентифицируется ли этот сертификат»
+на этой машине до сих пор доказано только для тех, что уже подключались.
