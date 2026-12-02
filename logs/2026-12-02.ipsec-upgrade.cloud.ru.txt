@@ -1,0 +1,33 @@
+
+Welcome! Use this script to update Libreswan on your IPsec VPN server.
+
+Current version:    Libreswan 5.4.1
+Version to install: Libreswan 5.4.2
+
+Note: This script will make the following changes to your VPN configuration:
+      - Fix obsolete ipsec.conf and/or ikev2.conf options
+      - Optimize VPN ciphers
+      - Update IKEv2 helper script
+      Your other VPN config files will not be modified.
+
+Do you want to continue? [Y/n] 
+## Installing required packages...
++ apt-get -yqq update
++ apt-get -yqq install libnss3-dev libnspr4-dev pkg-config libpam0g-dev libcap-ng-dev libcap-ng-utils libselinux1-dev libcurl4-gnutls-dev libnss3-tools libevent-dev libsystemd-dev libcrypt-dev flex bison gcc make wget sed
++ apt-get -yqq install systemd-dev
+## Downloading Libreswan...
++ wget -t 3 -T 30 -q -O libreswan-5.4.2.tar.gz https://github.com/libreswan/libreswan/archive/v5.4.2.tar.gz
+## Compiling and installing Libreswan, please wait...
++ make -j3 -s base
++ make -s install-base
+## Updating IKEv2 script...
++ wget -t 3 -T 30 -q -O ikev2.sh.new https://raw.githubusercontent.com/hwdsl2/setup-ipsec-vpn/master/extras/ikev2setup.sh
+## Updating VPN configuration...
+## Restarting IPsec service...
+
+================================================
+
+Libreswan 5.4.2 has been successfully installed!
+
+================================================
+

@@ -27,7 +27,7 @@
 
 | узел | что это | доступ |
 |---|---|---|
-| `ssh cloud.ru` | Ubuntu 24.04.5 LTS, kernel 6.8.0-151-generic, LibreSwan 5.4.1 (`/usr/local/sbin/ipsec`), sshd на TCP **38573** | `sudo -n` без пароля |
+| `ssh cloud.ru` | Ubuntu 24.04.5 LTS, kernel 6.8.0-151-generic, LibreSwan 5.4.2 (`/usr/local/sbin/ipsec`, собран из исходников), sshd на TCP **38573** | `sudo -n` без пароля |
 | `ssh hetzner.com` | Ubuntu 26.04.1 LTS, kernel 7.0.0-44-generic, Docker, exit в контейнере, sshd на TCP **23674** | `sudo -n` без пароля |
 
 ## Где лежит всё настроенное
@@ -42,7 +42,7 @@
 | cloud.ru | `/etc/ipsec.conf`, `/etc/ipsec.d/ikev2.conf` | сам VPN (не трогать `vpnsetup.sh`) |
 | cloud.ru | `/etc/ipsec.d/cert9.db`, `key4.db` | NSS-хранилище CA, серверного и клиентских сертификатов |
 | cloud.ru | `/etc/iptables.rules` | правила hwdsl2 + наша `VPNCHAIN` (через `load-iptables-rules.service`) |
-| cloud.ru | systemd: `vpn-chain.service`, `vpn-chain-health.timer`, `ru-prefixes.timer` | поднятие после загрузки, ре-ассерт каждые 30 с, обновление префиксов ежедневно в 04:20 |
+| cloud.ru | systemd: `vpn-chain.service`, `vpn-chain-health.timer`, `vpn-chain-events.timer`, `ru-prefixes.timer` | поднятие после загрузки, ре-ассерт каждые 30 с, снимок доступности каждые 60 с, обновление префиксов ежедневно в 04:20 |
 | hetzner.com | `/opt/wg-exit/` | `Dockerfile`, `docker-compose.yml`, `entrypoint.sh`, `wg0.conf` (ключи — только там, права 600) |
 | hetzner.com | `/etc/sysctl.d/99-wg-exit.conf` | ip_forward, conntrack, rp_filter, ICMP |
 | hetzner.com | `/opt/wg-exit/wg-ingress.sh` + `wg-ingress.{service,timer}` | clamp UDP/443 до cloud.ru, ре-ассерт каждые 5 мин |
@@ -52,8 +52,8 @@
 1. **Не запускать `vpnsetup.sh` повторно.** Он затирает `/etc/ipsec.conf`,
    `/etc/iptables.rules` и `ipsec.secrets` — вместе с надстройкой цепочки.
 2. **`mobike=no` не менять на `yes`** на текущем ядре: `CONFIG_XFRM_MIGRATE` нет,
-   LibreSwan 5.4.1 отказывается грузить conn целиком, и все клиенты теряют VPN
-   (детали: `docs/notes/state.md`).
+   LibreSwan 5 отказывается грузить conn целиком (на 5.4.1 и 5.4.2 проверено одинаково —
+   дело в ядре, не в версии), и все клиенты теряют VPN (детали: `docs/notes/state.md`).
 3. **Не удалять коннекты `l2tp-psk` и `xauth-psk`** из `/etc/ipsec.conf` — это часть
    исходной установки; наш split вешается на `ikev2-cp`.
 4. **Приватные ключи не покидают свою машину** (`.gitignore` на это и заведен).
@@ -63,9 +63,10 @@
 
 | проверка | ожидаемое значение |
 |---|---|
+| `ipsec --version` на cloud.ru | `Libreswan 5.4.2` (обновлять по runbook, п.9) |
 | `ip route show table 100 \| wc -l` | ≈ 11524 |
 | `ip rule show` | 100/101 `lookup chain`, 200/201 `unreachable` |
-| `scripts/verify.sh` | 48 PASS / 0 FAIL |
+| `scripts/verify.sh` | `48 passed, 0 failed` — считать по этой строке, а не по своему `grep -c PASS`: число проверок плавает вместе с количеством A-записей у проверяемых хостов |
 | `scripts/verify-hetzner.sh` | 22 PASS / 0 FAIL |
 | `scripts/ru-sweep.sh` | 0 адресов «TUNNEL» из 46 |
 | wg0 MTU (обе стороны) | 1420 |

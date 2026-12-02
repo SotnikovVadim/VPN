@@ -18,7 +18,7 @@ cd ~/.project/VPN
 git log --oneline -12          # история = журнал работ, единственный достоверный
 git status --short             # должно быть чисто
 bash scripts/collect-logs.sh   # свежего ряда доступности в logs/ (на хосте только читает)
-ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh        # 48 PASS / 0 FAIL
+ssh cloud.ru   'sudo -n bash -s' < scripts/verify.sh        # 48 passed / 0 failed
 ssh hetzner.com 'sudo -n bash -s' < scripts/verify-hetzner.sh # 22 PASS / 0 FAIL
 ```
 

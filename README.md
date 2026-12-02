@@ -1,6 +1,6 @@
 # Split-routing поверх готового IPsec: cloud.ru → Hetzner
 
-Твой телефон подключается к `cloud.ru` по IPsec (LibreSwan 5.4.1, hwdsl2).
+Твой телефон подключается к `cloud.ru` по IPsec (LibreSwan 5.4.2, hwdsl2).
 `cloud.ru` решает, куда дальше отправить пакет: российские сети — прямо наружу,
 всё остальное — в WireGuard-туннель на `hetzner` (Helsinki) и наружу уже оттуда.
 
@@ -109,16 +109,18 @@ hetzner/wg-ingress.service|.timer  re-assert клампа при старте и
 hetzner/wg0.conf               шаблон
 scripts/audit.sh               read-only снимок состояния хоста (уже выполнено -> logs/)
 scripts/apply-dns.sh           modecfgdns/ms-dns -> 77.88.8.8 1.1.1.1, с бэкапом
-scripts/apply-mobike.sh        mobike/retransmit-timeout; refuses без CONFIG_XFRM_MIGRATE
+scripts/apply-mobike.sh        mobike/retransmit-timeout; отказывается без CONFIG_XFRM_MIGRATE
 scripts/lte-sample.sh          read-only: поделить трафик клиента на туннель и direct
 scripts/roam-watch.sh          read-only: за кем закреплена SA и как долго её нет вообще
-scripts/verify.sh              ~45 проверок; аргумент failclose — деструктивное учение
+scripts/verify.sh              48 проверок; аргумент failclose — деструктивное учение
 scripts/apply-events.sh        ставит/снимает наблюдатель (REMOVE=1), туннель не трогает
 scripts/collect-logs.sh        ряды доступности с хоста в logs/ (только чтение на хосте)
 scripts/rollback.sh            откат на обоих хостах, IPsec не трогает
 logs/*.audit.txt               исходное состояние (до любых изменений)
 logs/cloud.ru.events.log       смены состояния узла, одна строка на событие, последние внизу
 logs/cloud.ru.daily.tsv        по строке на сутки: минуты мёртвого маршрута, сессии, fail-close
+logs/2026-12-02.ipsec-upgrade.cloud.ru.txt        журнал обновления LibreSwan 5.4.1 → 5.4.2
+logs/2026-12-02.*.after-ipsec-upgrade.*.txt       проверки, снятые сразу после обновления
 docs/settings/                 справочник владельца: значения, где лежат, чем менять, как проверить
 docs/notes/                    для будущих доработок: состояние, решения, backlog, ловушки, логи
 ```
@@ -231,8 +233,9 @@ Firewall. Ни токена, ни `hcloud` нет ни на рабочей ма�
   облако/Telegram, которая корректно уехала через выход. Судить о маршруте по объёму на
   `enp3s0` нельзя: туда попадает и инкапсулированный туннельный трафик.
 * **`mobike=yes` на этом сервере включить нельзя.** Это проверено опытным путём и
-  кончилось падением IKEv2: LibreSwan 5.4.1 отказывается загружать conn целиком, если
-  запрошен MOBIKE, а ядро собрано без миграции xfrm-СА:
+  кончилось падением IKEv2: LibreSwan отказывается загружать conn целиком, если
+  запрошен MOBIKE, а ядро собрано без миграции xfrm-СА (на 5.4.1 и 5.4.2 — одинаково,
+  лечится только ядром):
 
   ```
   "ikev2-cp": failed to add connection: MOBIKE support is not enabled for
@@ -289,7 +292,8 @@ Firewall. Ни токена, ни `hcloud` нет ни на рабочей ма�
 
 | проверка | результат |
 |---|---|
-| `scripts/verify.sh` | 48 PASS / 0 FAIL (прогон 23:4x, уже после коллектора) |
+| `scripts/verify.sh` | 48 passed / 0 failed (прогон 23:4x, уже после коллектора). Считать по строке итога: число проверок плавает вместе с числом A-записей у `direct-hosts.list` |
+| LibreSwan 5.4.1 → 5.4.2 | обновлён 21:05–21:06 UTC (`extras/vpnupgrade_ubuntu.sh`, пин `VPN_UPDATE_SWAN_VER`): простой 54 с, diff `/etc/ipsec.conf` с бэкапом пуст, `ikev2.conf`/`ipsec.secrets`/NSS (9 записей) не тронуты, conn загружен (27), после — `verify.sh` 48 passed / 0 failed, `ru-sweep.sh` 46 direct / 0 tunnel. Откат — `~`-бинарники, это ровно 5.4.1 |
 | `scripts/verify.sh failclose` | 44 PASS / 0 FAIL + 6 проверок учения: default снят, foreign → unreachable, RU прямо, Qwen прямо, ssh цел, маршрут вернулся за 5 с |
 | `scripts/verify-hetzner.sh` | 22 PASS / 0 FAIL |
 | direct-префиксы в table 100 | 11523 (11517 RU + 6 /32 из `direct-hosts.list`), без отклонённых CIDR; все RU-префиксы дают только RIPE (11485 записей CC=RU), у APNIC/ARIN/LACNIC/AFRINIC — ноль |

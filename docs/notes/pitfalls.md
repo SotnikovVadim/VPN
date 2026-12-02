@@ -3,7 +3,7 @@
 Половина «сетевых проблем» этого проекта была ошибками измерения, а не сети. Список того,
 что уже подвело, — чтобы не платить повторно.
 
-## LibreSwan 5.4.1
+## LibreSwan 5
 
 | ловушка | как выглядит | что делать |
 |---|---|---|
@@ -11,6 +11,11 @@
 | `dpdaction` удалён | `obsolete keyword ignored` в журнале | для IKEv2 работают `dpddelay` + `retransmit-timeout`; `dpdtimeout` — только IKEv1 |
 | `mobike=yes` на ядре без `CONFIG_XFRM_MIGRATE` | pluto: `failed to add connection: MOBIKE support is not enabled for xfrm kernel interface`; при этом `checkconfig` проходит и unit `active` | проверять загрузку conn (`ipsec status \| grep -c '^"ikev2-cp"'`), не статус службы |
 | `ipsec auto` deprecated | `WARNING: ipsec auto has been deprecated` в каждой строке вывода | пока нормально, но скрипты не должны парсить stderr как данные |
+
+После обновления до 5.4.2 (2026-12-02) перепроверено: `statusall` по-прежнему «unknown IPsec
+command», `auto` по-прежнему печатает предупреждение, `CONFIG_XFRM_MIGRATE` в ядре нет — то
+есть ловушки относятся к ветке 5, а не к конкретной версии. Не перепроверялось (для этого
+нужна правка живого конфига и тест на телефоне): как ведёт себя `dpdaction`.
 
 ## iptables
 
@@ -26,6 +31,7 @@
 | ловушка | как проявляется | правильно |
 |---|---|---|
 | `set -o pipefail` + `grep -q` | `cmd \| grep -q pat` на большом выводе даёт ложный негатив: SIGPIPE убивает `cmd`, пайплайн ненулевой | читать результат в переменную (`n=$(cmd \| grep -c pat)`), как сделано в `verify.sh` |
+| `{ … }` **после** конвейера | группировка выполняется в субшелле: `pass`/`fail` печатают строку, но `ok`/`bad` не растут. В `verify.sh` так стояла главная проверка хоста — мёртвый conn выглядел бы как напечатанный `FAIL` при итоге «0 failed», и разница всплыла только как `grep -c PASS` = 48 против «47 passed» | считать в команду-подстановку (`n=$(cmd \| grep -c pat)`), а `pass`/`fail` вызывать в текущем шелле. Итог всегда брать из строки скрипта (`N passed, M failed`), а не из своего `grep` |
 | `pkill -f 'journalctl -u ipsec -f'` | паттерн матчится собственным shell'ом команды → убивает себя (exit 0, Signal 15, пустой вывод) | литерал в скобках: `'journalctl -uipse[c]'` |
 | `$VAR` внутри awk-регистра | `sed -e "s|X|$LEFT|g"` помещает `$LEFT` в regex-константу, где она не раскрывается | передавать через `awk -v left="$LEFT"` и сравнивать полями (`$1=="src" && $2==left`), а не регэкспом |
 | `journalctl -o iso` | `Unknown output format 'iso'`, фоновый наблюдатель умирает мгновенно, а уведомление приходит с кодом 0 | `-o short-iso` |

@@ -135,3 +135,62 @@ bash scripts/collect-logs.sh                            # ряды в репоз
 
 Граница суток — UTC, а журнал хоста пишется в MSK; между ними 3 часа, и путать их нельзя
 (именно так одна «авария» оказалась учением трёхчасовой давности).
+
+## 9. Обновить LibreSwan
+
+`apt` эту установку не обновляет никогда: пакеты собраны из исходников в `/usr/local`
+(`dpkg -S /usr/local/sbin/ipsec` → «no path found»), а `unattended-upgrades` доходят только
+до `libnss3`. Значит обновления — намеренное действие, и повод для него — security-адреса на
+`libreswan.org/security/`, а не вышел новый релиз. Проверено на 5.4.1 → 5.4.2
+(2026-12-02, `logs/2026-12-02.ipsec-upgrade.cloud.ru.txt`): простой 54 с, конфиг не изменился
+вообще, сертификаты и секреты целы.
+
+Нельзя: `vpnsetup.sh` (затрёт `ipsec.conf`, `iptables.rules`, `ipsec.secrets`). Можно и
+проверено: **update**-ветка того же проекта.
+
+```bash
+# 0) пока клиенты есть — не делать; иначе предупредить, что телефон надо перетыкнуть
+ssh cloud.ru 'sudo -n ipsec briefstatus'                  # IKE SAs: total(0) — клиентов нет
+B=/opt/vpn-chain/backup/pre-ipsec-$(date -u +%Y%m%dT%H%M%SZ); sudo -n mkdir -p $B   # на хосте
+ssh cloud.ru "sudo -n cp -a /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets $B/"
+ssh cloud.ru "sudo -n certutil -d sql:/etc/ipsec.d -L > $B/nss-list.txt"
+ssh cloud.ru "sudo -n ipsec status > $B/ipsec-status.txt 2>&1; sudo -n ip route show table 100 | wc -l | sudo tee $B/route-count.txt"
+
+# 1) скрипт сначала прочитать самому (он делает sed по /etc/ipsec.conf!), затем на хост
+curl -sL https://raw.githubusercontent.com/hwdsl2/setup-ipsec-vpn/master/extras/vpnupgrade_ubuntu.sh -o temp/vpnupgrade_ubuntu.sh
+ssh cloud.ru 'sudo -n tee /root/vpnupgrade.sh >/dev/null' < temp/vpnupgrade_ubuntu.sh
+ssh cloud.ru 'sudo -n md5sum /root/vpnupgrade.sh'; md5sum temp/vpnupgrade_ubuntu.sh   # побайтно тот же
+
+# 2) пин версии + запуск в фоне (обрыв SSH не должен оставить половину установленной сборки)
+ssh cloud.ru 'sudo -n bash -s' <<'EOS'
+setsid bash -c 'printf "\n" | VPN_UPDATE_SWAN_VER=5.4.2 bash /root/vpnupgrade.sh > /root/vpnupgrade.log 2>&1' </dev/null >/dev/null 2>&1 &
+EOS
+
+# 3) дождаться конца и проверить ровно то, что решает «VPN жив»
+ssh cloud.ru 'sudo -n tail -3 /root/vpnupgrade.log'
+ssh cloud.ru 'sudo -n /usr/local/sbin/ipsec --version'                 # Libreswan 5.4.2
+ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh                     # 48 passed, 0 failed
+ssh cloud.ru 'sudo -n bash -s' < scripts/ru-sweep.sh                   # 46 direct / 0 tunnel
+```
+
+Ответ скрипта на «Do you want to continue?» — пустая строка тоже «да» (`[yY]|''`), поэтому
+`printf "\n"` безопаснее, чем `yes`. Пин `VPN_UPDATE_SWAN_VER` обязателен: без него скрипт
+берёт версию с удалённого ресурса `vpn-extras/releases` и может принести то, чего вы не
+выбирали. Сборка останавливает `ipsec` **до** `make install` — это хорошо (иначе бинарники
+легли бы под живой демон), но означает, что время сборки = время простоя.
+
+Откат: сами `~`-копии — это предыдущая версия, установщик делает их при перезаписи
+(`pluto~ --version` на 2026-12-02 = `Libreswan 5.4.1`). Конфиг при откате не нужен: правки
+`sed`'ов идемпотентны, а копия на всякий случай лежит в `$B`.
+
+```bash
+ssh cloud.ru 'sudo -n bash -s' <<'EOS'
+for f in /usr/local/sbin/ipsec~ /usr/local/libexec/ipsec/*~; do
+  [ -e "$f" ] || continue; t=${f%\~}; cp -a "$f" "$t"; done
+service ipsec restart; /usr/local/sbin/ipsec --version; ipsec status | grep -c '^"ikev2-cp"'
+EOS
+```
+
+После любого рестарта pluto живые SA рвутся: на телефоне один раз выключить/включить VPN и
+проверить `https://api.ipify.org` (п.4). Сам рестарт ряд доступности не увидит —
+`down_minutes` считает маршрут, а не демон (`docs/notes/logging.md`, пункт 6).
