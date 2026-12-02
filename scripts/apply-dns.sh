@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# Push foreign resolvers to IPsec/L2TP clients and keep everything else intact.
+# Push resolvers to IPsec/L2TP clients and keep everything else intact.
 #
 # Why this matters for the split: the resolver the client uses decides whether a
 # blocked domain resolves at all. 8.8.8.8 reached from Moscow is polluted by the
-# TSPU. 1.1.1.1 is not a RU prefix, so the client's DNS queries themselves ride
-# the WireGuard tunnel and Cloudflare answers as seen from Helsinki.
+# TSPU, so the primary has to be a server whose answers are clean.
+#
+# The order is the design decision. A resolver that rides the tunnel makes the exit
+# node a dependency for name resolution itself: while Hetzner is down every foreign
+# address - 1.1.1.1 included - hits the fail-close rule, so the client cannot resolve
+# anything, not even the RU sites that still have a direct route. Hence the first
+# server is Russian (77.88.8.8, reachable directly in both modes - verified
+# 2026-12-02, and it answers linkedin.com with the real 130.211.32.14, unpolluted),
+# and the foreign one is the fallback that also gives a non-Russian view when the
+# first ever lies.
 #
 # Deliberately no local resolver on cloud.ru: host-origin queries would go out
 # directly (main table) and get poisoned, and we would inherit that cache.
 #
 #   ssh cloud.ru 'sudo -n bash -s' < scripts/apply-dns.sh
+#   ssh cloud.ru 'sudo -n bash -s "77.88.8.8 1.1.1.1"' < scripts/apply-dns.sh
 set -uo pipefail
 
-DNS="${1:-1.1.1.1 9.9.9.9}"
+DNS="${1:-77.88.8.8 1.1.1.1}"
 BACKUP=${BACKUP:-/opt/vpn-chain/backup}
 RESTART=${RESTART:-1}
 read -r D1 D2 _ <<<"$DNS"

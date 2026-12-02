@@ -91,6 +91,32 @@ extract() {
 }
 
 : > "$TMP/ru.raw"
+
+# Non-RU addresses that must still go direct - see direct-hosts.list. Done before the
+# registry fetches and applied on its own, because these routes must not depend on
+# RIPE being reachable: if it is not, this run exits early and keeps the old list, and
+# tying them to that path would silently send the traffic back through the exit.
+# Resolved on every run because they are load balancers whose addresses rotate; a
+# hardcoded prefix would rot the same way. /32 and not the covering /24 on purpose -
+# an over-broad entry could drag a genuinely blocked destination onto the direct
+# path, while a missing one only makes the route longer.
+DIRECT_HOSTS="$DIR/direct-hosts.list"
+: > "$TMP/hosts"
+if [ -s "$DIRECT_HOSTS" ]; then
+  while read -r h; do
+    case "$h" in (''|'#'*) continue ;; esac
+    ips=$(getent ahostsv4 "$h" 2>/dev/null | awk '{print $1}' | sort -u)
+    [ -n "$ips" ] || { printf 'direct host %s: no A record, it will take the tunnel\n' "$h" >&2; continue; }
+    for a in $ips; do printf '%s/32\n' "$a"; done >> "$TMP/hosts"
+    printf 'direct host %s -> %s\n' "$h" "$(printf '%s ' $ips)"
+  done < <(grep -hvE '^[[:space:]]*(#|$)' "$DIRECT_HOSTS" | tr -d '\r')
+  while read -r p; do
+    ip route replace "$p" via "$GW" dev "$DEV" src "$SRC" table "$TABLE" 2>/dev/null ||
+      printf 'direct host route %s: FAILED\n' "$p" >&2
+  done < "$TMP/hosts"
+  cat "$TMP/hosts" >> "$TMP/ru.raw"
+fi
+
 primary_ok=0
 for entry in "${PRIMARY_SOURCES[@]}"; do
   if fetch "${entry##*|}" "${entry%%|*}"; then

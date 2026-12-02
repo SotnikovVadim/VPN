@@ -65,6 +65,20 @@ info "transfer: $(wg show "$WG_IF" transfer 2>/dev/null | tr '\n' ' ')"
 expect "ping over the tunnel" "bytes from $WG_PEER" \
   timeout 6 ping -c 2 -W 2 -I "$WG_IF" "$WG_PEER"
 
+# The peer answering only proves the exit's kernel is alive. This is the probe that
+# proves the chain actually reaches the internet, which is what apply.sh now keys
+# fail-close on - if it fails while wg0 is up, the health timer will withdraw the
+# route within EGRESS_MAX_FAILS runs and clients get EHOSTUNREACH instead of timeouts.
+eg_ok=0
+for t in $EGRESS_TARGETS; do
+  if timeout 6 ping -c 1 -W 2 -I "$WG_IF" "$t" >/dev/null 2>&1; then eg_ok=1; break; fi
+done
+[ "$eg_ok" = 1 ] && pass "egress beyond the exit ($t answered through $WG_IF)" ||
+  fail "no egress target answered through $WG_IF ($EGRESS_TARGETS) - exit NAT is broken"
+if [ -r "$EGRESS_STATE" ]; then
+  info "egress strikes: $(cat "$EGRESS_STATE") (route withdraws at $EGRESS_MAX_FAILS)"
+fi
+
 head_ "Policy rules"
 i=0
 for p in $POOLS; do
@@ -159,6 +173,38 @@ info "SAs now: $(ipsec statusall 2>/dev/null | grep -c '^ ')"
 info "modecfgdns: $(grep -h modecfgdns /etc/ipsec.conf /etc/ipsec.d/*.conf 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
 info "ms-dns: $(grep -h ms-dns /etc/ppp/options.xl2tpd 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
 
+# The first pushed resolver decides whether name resolution survives an exit outage:
+# if it is itself behind default dev wg0, every new hostname fails while Hetzner is
+# down, including the RU sites that still have a direct route.
+dns1=$(grep -h modecfgdns /etc/ipsec.conf /etc/ipsec.d/*.conf 2>/dev/null |
+  sed -e 's/.*modecfgdns="//' -e 's/".*//' | awk '{print $1}' | head -1)
+if [ -n "${dns1:-}" ]; then
+  r=$(route_of "$CLIENT" "$dns1")
+  printf '%s' "$r" | grep -q "via $GW" && pass "primary resolver $dns1 is reachable directly" ||
+    fail "primary resolver $dns1 rides the tunnel ($r) - no name resolution if the exit dies"
+else
+  info "no modecfgdns found"
+fi
+
+head_ "Direct-bypass hosts"
+# direct-hosts.list is the non-RU traffic that must not take the exit. Resolution is
+# per-run, so an entry that stopped resolving is a warning, not a breakage.
+DH=/opt/vpn-chain/direct-hosts.list
+if [ -s "$DH" ]; then
+  while read -r h; do
+    case "$h" in (''|'#'*) continue ;; esac
+    ips=$(getent ahostsv4 "$h" 2>/dev/null | awk '{print $1}' | sort -u)
+    [ -n "$ips" ] || { fail "$h does not resolve"; continue; }
+    for a in $ips; do
+      r=$(route_of "$CLIENT" "$a")
+      printf '%s' "$r" | grep -q "via $GW" && pass "$h ($a) -> direct" ||
+        fail "$h ($a) -> $r (expected via $GW, it is going through the exit)"
+    done
+  done < <(grep -hvE '^[[:space:]]*(#|$)' "$DH" | tr -d '\r')
+else
+  info "no direct-hosts.list, nothing bypasses the tunnel by name"
+fi
+
 # ------------------------------------------------------- transit / direct test --
 # A synthetic client: the pool address is bound to lo so this host can originate
 # from it, which puts the packet through exactly the same ip rule and table 100
@@ -201,10 +247,13 @@ cat <<'CHECK'
     curl -s 'http://ip-api.com/json/?fields=query,country'  -> Hetzner IP, Finland
     curl -sI https://www.linkedin.com                       -> 200/301, no reset
     dig +short TXT whoami.cloudflare @1.1.1.1 -c CH          -> Hetzner IP (proves DNS too)
+    dig +short chat.qwen.ai                                 -> answers, from the RU resolver
+    curl -s https://chat.qwen.ai                            -> must be cloud.ru, NOT Hetzner
     curl -s https://api64.ipify.org?format=json              -> must NOT be cloud.ru
     Telegram text + voice + a call; on cloud.ru:
       tcpdump -ni wg0 -c 40 'net 149.154.160.0/20 or net 91.108.56.0/21'
     Yandex / Gosuslugi / any .ru service -> fast, no wg0 traffic in tcpdump
+    With Hetzner stopped: yandex.ru must still open (the primary resolver is direct)
 CHECK
 [ "$bad" -eq 0 ] || exit 1
 
@@ -220,6 +269,15 @@ if [ "$P" = "failclose" ]; then
   r=$(route_of "$CLIENT" 5.255.255.5)
   printf '%s' "$r" | grep -q "via $GW" && pass "RU traffic still direct" ||
     fail "RU traffic broke while the tunnel was down: $r"
+  # the direct-bypass hosts are routed by /32, so unlike the default they must keep
+  # working through an exit outage - that is the point of the Qwen bypass
+  dh=$(grep -hvE '^[[:space:]]*(#|$)' /opt/vpn-chain/direct-hosts.list 2>/dev/null | head -1)
+  if [ -n "${dh:-}" ]; then
+    a=$(getent ahostsv4 "$dh" 2>/dev/null | awk '{print $1; exit}')
+    r=$(route_of "$CLIENT" "${a:-0.0.0.0}")
+    printf '%s' "$r" | grep -q "via $GW" && pass "$dh still direct with the tunnel down" ||
+      fail "$dh lost its direct route while the tunnel was down: $r"
+  fi
   # host-origin egress must survive: "$SRC" itself resolves to "local ... dev lo",
   # so ask about a foreign address leaving through the public interface instead
   expect "ssh path intact" "via $GW dev $DEV" ip route get 1.1.1.1 oif "$DEV"

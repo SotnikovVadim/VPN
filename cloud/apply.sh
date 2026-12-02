@@ -150,27 +150,62 @@ tunnel_down() {
   ip route del default table "$TABLE" 2>/dev/null
 }
 
+# Does the exit still reach the internet? Ping of the peer is not enough: 100.64.0.2
+# is answered by the Hetzner kernel itself, so a host that is up with broken NAT or
+# forwarding passes that test and client traffic then hangs in the tunnel instead of
+# failing closed. -I wg0 forces the probe out through the tunnel.
+egress_ok() {
+  local t
+  for t in $EGRESS_TARGETS; do
+    timeout 6 ping -c 1 -W 2 -I "$WG_IF" "$t" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+egress_fails() { cat "$EGRESS_STATE" 2>/dev/null || echo 0; }
+
+# Health = "packets actually get to the internet", with a strike counter so one lost
+# probe cannot cause an outage.
+#
+# Order matters. A successful egress probe is the strongest evidence there is: it
+# traverses the tunnel, the exit's forwarding and its NAT, and comes back. Only when
+# it fails do we have to tell "the exit is broken" from "the probe is blocked" -
+# that is what the peer ping and the handshake timestamp are for, and both of those
+# on their own used to declare a Hetzner with dead NAT healthy, because 100.64.0.2
+# is answered by the exit's own kernel without touching the internet at all.
 tunnel_healthy() {
   # a WireGuard interface reports "state UNKNOWN" (NOARP/POINTOPOINT), never
   # "state UP", so the admin flag in <...> is what has to be tested
   ip -o link show "$WG_IF" 2>/dev/null | grep -qE '<[^>]*\bUP\b' || return 1
 
-  # Reachability is the real question, so ask it directly. The handshake timestamp
-  # alone flaps: latest-handshake only moves when WireGuard rekeys, rekeying
-  # happens REKEY_AFTER_TIME=148s after the previous handshake, and the health
-  # timer runs every 30s, so a healthy idle link is regularly sampled as
-  # "181s old" and fail-close would needlessly withdraw the default route.
-  timeout 6 ping -c 1 -W 2 -I "$WG_IF" "$WG_PEER" >/dev/null 2>&1 && return 0
+  if egress_ok; then
+    echo 0 > "$EGRESS_STATE" 2>/dev/null
+    return 0
+  fi
 
-  # Fallback for an exit that does not answer ICMP: rekeys stop when a peer dies,
-  # so the timestamp is still evidence, just slower. Erring towards "healthy"
-  # leaks nothing - fail-open here means packets die on wg0, they cannot reach the
-  # direct path, because the direct prefixes are separate routes in table $TABLE.
-  local hs now
-  hs=$(wg show "$WG_IF" latest-handshakes 2>/dev/null | awk '{print $2}' | head -1)
-  case "${hs:-0}" in (''|0) return 1 ;; esac
-  now=$(date +%s)
-  [ $((now - hs)) -lt "$HANDSHAKE_MAX_AGE" ]
+  # No egress. If nothing about the tunnel looks alive, fail closed at once.
+  # Otherwise the link is up but the probe is unhappy, which needs the strike
+  # counter: latest-handshake only moves when WireGuard rekeys (~148s after the
+  # previous one) while this runs every 30s, so an idle-but-healthy link would
+  # otherwise be sampled as dead and fail-close on a working tunnel.
+  local alive=0 hs now
+  timeout 6 ping -c 1 -W 2 -I "$WG_IF" "$WG_PEER" >/dev/null 2>&1 && alive=1
+  if [ "$alive" = 0 ]; then
+    hs=$(wg show "$WG_IF" latest-handshakes 2>/dev/null | awk '{print $2}' | head -1)
+    case "${hs:-0}" in
+      ''|0) return 1 ;;
+      *) now=$(date +%s); [ $((now - hs)) -lt "$HANDSHAKE_MAX_AGE" ] && alive=1 ;;
+    esac
+  fi
+  [ "$alive" = 1 ] || return 1
+
+  local n; n=$(egress_fails); n=$((n + 1)); echo "$n" > "$EGRESS_STATE" 2>/dev/null
+  if [ "$n" -lt "$EGRESS_MAX_FAILS" ]; then
+    log "egress probe failed ($n/$EGRESS_MAX_FAILS), route kept for now"
+    return 0
+  fi
+  log "exit cannot reach the internet ($n failed probes), failing closed"
+  return 1
 }
 
 # "ip -o route show table $TABLE | grep -q" is NOT usable under pipefail: grep -q

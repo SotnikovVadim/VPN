@@ -1,0 +1,16 @@
+# Hosts that must go direct from cloud.ru even though their addresses are not in
+# a Russian prefix. Resolved into /32 routes on every ru-prefixes.sh run, so the
+# entries follow the provider's IP rotation - these are load balancers, not static
+# servers, and a hardcoded prefix would silently send the traffic back through the
+# exit the moment the provider reallocates it.
+#
+# One hostname per line. If a name stops resolving, its traffic simply takes the
+# tunnel again: a missing entry is never a leak, just a longer path.
+#
+# Qwen Code (API + the subscription/token flow). Verified 2026-12-02: the answers
+# are identical from cloud.ru's resolver, from 77.88.8.8 and from 1.1.1.1, so this
+# set does not depend on which resolver the device happens to use.
+chat.qwen.ai
+auth.qwen.ai
+api.qwen.ai
+token-plan.ap-southeast-1.maas.aliyuncs.com
