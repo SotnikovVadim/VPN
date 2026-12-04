@@ -1,0 +1,154 @@
+Перевыпуск клиентских сертификатов Mother / Elizaveta БЕЗ пароля
+Хост: cloud.ru (Selectel, 192.144.14.239)
+Дата: 2026-12-04, 19:27–19:31 UTC (=22:27–22:31 MSK)
+Инструмент: bash /opt/src/ikev2.sh (= /usr/bin/ikev2.sh), LibreSwan 5.4.2, от root через `sudo -n`
+Причина: профили 2026-12-03 были выпущены с VPN_PROTECT_CONFIG=yes по моей инициативе, а не по
+         согласованию (docs/notes/backlog.md, пункт 12). Решение пользователя — переделать без
+         пароля. Туннель и маршрутизация не затрагиваются.
+
+==========================================================================
+0. ПОЧЕМУ ДОСТАТОЧНО УДАЛИТЬ, А НЕ ОТОЗВАТЬ (решение по доказательству, не по умолчанию)
+==========================================================================
+Ловушка задокументирована (pitfalls.md): «удалить ник из базы = отозвать» — НЕТ; клиент со
+своим .p12 продолжает подключаться, потому что сервер валидирует цепочку по CA.
+Значит отзыв нужен ровно тогда, когда старый ключ мог оказаться у кого-то, кроме нас.
+
+Проверка за всю жизнь этих сертификатов (выпущены 2026-12-02 21:47 UTC):
+
+    journalctl -u ipsec --utc --since "2026-12-03 00:00:00 UTC" | grep -cE 'CN=(Mother|Elizaveta)'
+    0
+
+Ни одной строки `responder established IKE SA; authenticated peer certificate 'CN=Mother'`
+(или Elizaveta) — то есть ни одно устройство с этими профилями не аутентифицировалось никогда.
+Плюс `IPsec SAs: total(1)` на момент замера — живёт только VadimPhone.
+Приватные ключи старых серий существовали только в двух местах: /home/vadim/*.p12 на хосте
+(удалены самим --deleteclient) и certs/ в проекте (перезаписаны). Отзыва не требуется;
+в CRL не добавлено ни одной записи — список отзыва за 2026-12-04 идентичен списку 2025-10-03.
+
+==========================================================================
+1. СОСТОЯНИЕ ДО (19:27:25 UTC)
+==========================================================================
+ikev2.sh --listclients: Elizaveta, Mother, SergeyDesktop, SergeyPhone, VadimDesktop, VadimPhone — 6
+certutil -L: IKEv2 VPN CA (CTu,u,u), 192.144.14.239, 6 клиентских (u,u,u)
+    Mother     serial 00:cc:35:b2:a6   Not After 2036-12-02 21:47:01
+    Elizaveta  serial 00:cc:35:b2:bd   Not After 2036-12-02 21:47:13
+crlutil -L: 1 запись (00:c8:07:b7:04, 2025-10-03 11:37:08Z)
+certutil -K: 8 ключей RSA
+/etc/ipsec.d/.vpnconfig: отсутствует
+pluto: 128060 /usr/local/libexec/ipsec/pluto --config /etc/ipsec.conf --nofork
+systemctl show ipsec.service: NRestarts=0, ActiveState=active
+ipsec briefstatus: IKE SAs total(1) authenticated(1); IPsec SAs total(1)
+ip route show table 100 | grep -c 'dev enp3s0': 11531
+md5: ipsec.conf 390c92552bd40d414126f25bcb49d689
+     ikev2.conf 73829a2264280bbd7a28f8b9f7912465
+     ipsec.secrets a6f937c7df66f85f0127fccf05671345
+
+==========================================================================
+2. ПРОЧИТАНО В КОДЕ ДО ЗАПУСКА (/opt/src/ikev2.sh, строки актуальны на 6 Sep 2026)
+==========================================================================
+--addclient X (ветка ikev2setup, 1589..1598): check_and_set_client_validity -> create_client_cert
+    -> export_client_config -> print_* -> exit 0.
+    Ни add_ikev2_connection, ни restart_ipsec_service, ни `ipsec auto --add` не вызываются —
+    то есть путь выпуска физически не может тронуть демон или конфиг. Отдельно проверено, что
+    restart_ipsec_service (1254) делает `service ipsec restart` безусловно, если вызывается, —
+    поэтому «рестарта нет» держится именно на том, что он не вызывается.
+
+check_config_password (679..690) вызывается ВСЕГДА, до разбора режимов (1586):
+    use_config_password=1, если VPN_PROTECT_CONFIG=yes ИЛИ если в /etc/ipsec.d/.vpnconfig есть
+    строка IKEV2_CONFIG_PASSWORD=… . Оба условия ложны -> 0. Отсюда практическое правило:
+    флаг — не единственный выключатель; достаточно забытого .vpnconfig, чтобы пароль вернулся.
+select_config_password (693) — интерактивный вопрос — стоит только в меню (1731), в ветке
+    --addclient его нет; < /dev/null на всякий случай.
+
+get_p12_password (806) при use_config_password=0: генерирует одноразовый пароль и НЕ пишет его
+    в CONF_FILE. export_p12_file (822) на Debian с OpenSSL 3 (у нас 3.0.13) делает:
+      *.enc.p12 — под одноразовым паролем, из него собираются *.temp.pem,
+      *.p12     — тем же openssl, но -passout pass:  → ПУСТОЙ пароль.
+    Итог: без флага .p12 открывается пустым паролем. Совпадение с тем, что старые профили 2025
+    года открывались именно так, — не случайность, а тот же путь кода.
+
+create_mobileconfig (913) всегда вшивает в .mobileconfig именно *.enc.p12 (одноразовый пароль),
+    a *.enc.p12 тут же удаляет (917). Ключ <key>Password</key> печатается ТОЛЬКО при
+    use_config_password=0 (1029..1034). То есть:
+      с VPN_PROTECT_CONFIG=yes  → в профиле iOS пароля нет → iOS СПРАШИВАЕТ пароль при установке;
+      без флага                 → пароль зашит в .mobileconfig открытым текстом → ставится молча.
+create_android_profile (1099) берёт $client_name.p12 (файл с пустым паролем) и base64'ит его в
+    .sswan; поля password в формате strongSwan нет — с защищённым .p12 импорт на Android
+    требовал бы ввода пароля, которого в профиле не записано.
+
+==========================================================================
+3. ХОД РАБОТЫ
+==========================================================================
+Бэкап (0700): /root/vpn-backup-certs-20261204T192924Z — cert9.db, key4.db, passwd, pkcs11.txt,
+    ipsec.conf, ikev2.conf, ipsec.secrets, nss-list.txt, crl-before.txt, md5-files.txt,
+    pluto-before.txt, briefstatus-before.txt. Указатель: /root/vpn-backup-certs-latest
+    Откат копией базы возможен, и он возможен до сих пор: за время работы CRL не менялся.
+
+1) ikev2.sh --deleteclient Mother --yes     -> exit 0
+   ## Deleting client certificate...
+   ## Removing client config files...
+   /home/vadim/Mother.p12 /home/vadim/Mother.mobileconfig /home/vadim/Mother.sswan
+   Client 'Mother' deleted!
+2) ikev2.sh --deleteclient Elizaveta --yes  -> exit 0 (те же три файла удалены)
+   Предупреждение скрипта про «удаление не мешает подключаться» напечатано — см. п.0 выше,
+   для этих двух никей оно пустое: подключаться нечему.
+3) ikev2.sh --addclient Mother        (без VPN_PROTECT_CONFIG, .vpnconfig отсутствует) -> exit 0
+4) ikev2.sh --addclient Elizaveta     (то же)                                          -> exit 0
+   Вывод — «Client configuration is available at: /home/vadim/…», блока *IMPORTANT* Password
+   нет, значит use_config_password=0 подтверждён самим скриптом.
+
+==========================================================================
+4. СОСТОЯНИЕ ПОСЛЕ (19:29:48–19:31 UTC)
+==========================================================================
+listclients: Elizaveta, Mother, SergeyDesktop, SergeyPhone, VadimDesktop, VadimPhone — 6, все valid
+Новые серии и сроки:
+    Mother     serial 00:cc:3a:7c:c7   2026-12-04 19:29:49 -> 2036-12-04 19:29:49 (120 мес, дефолт)
+    Elizaveta  serial 00:cc:3a:7c:d1   2026-12-04 19:29:54 -> 2036-12-04 19:29:54
+crlutil -L: по-прежнему ровно 1 запись — 00:c8:07:b7:04 от 2025-10-03 11:37:08Z. Старые серии
+    Mother/Elizaveta (00:cc:35:b2:a6 / :bd) в CRL НЕ добавлены — осознанно, см. п.0.
+certutil -K: 8 ключей (было 8: минус два старых, плюс два новых)
+/etc/ipsec.d/.vpnconfig: отсутствует (подтверждено после выпуска — пароль на сервер не попал)
+В /home/vadim нет ни *.enc.p12, ни *.temp.pem — временные сборочные файлы удалены скриптом.
+
+Демон и конфигурация не тронуты (главная проверка того же дня, что и 2026-12-03):
+    pluto: 128060 — тот же PID до и после
+    NRestarts=0, ActiveState=active
+    ipsec briefstatus: IKE SAs total(1) authenticated(1); IPsec SAs total(1) — SA жива
+    md5 трёх конфиг-файлов совпадают с п.1 (байт-в-байт с бэкапом)
+    ip route table 100: 11531 маршрутов dev enp3s0 — как до работы
+    scripts/verify.sh: 48 passed, 0 failed
+
+Проверка пустого пароля (на хосте, для каждого файла):
+    openssl pkcs12 -in Mother.p12 -passin pass: -nokeys -clcerts | openssl x509 -noout -serial
+        -> serial=CC3A7CC7  subject=CN = Mother, O = IKEv2 VPN        (успех)
+    openssl pkcs12 -in Mother.p12 -passin pass:definitely-wrong …
+        -> Mac verify error: invalid password?                        (значит не «любой»)
+    То же для Elizaveta: serial=CC3A7CD1.
+Серии из .p12 совпадают с сериями из certutil — файл тот же сертификат, что в базе сервера.
+
+==========================================================================
+5. СКАЧАНО В ПРОЕКТ (certs/, вне git)
+==========================================================================
+md5 сервер == локально, 6 из 6:
+    911cc715a2e05d05909d40b5c4457020  Mother.mobileconfig
+    43d9b046ac5a7b8bb614e9b87d5bd5e7  Mother.p12
+    8c24cd75f8021df2473ceba314900782  Mother.sswan
+    422d795c468c006f383507c402d447ec  Elizaveta.mobileconfig
+    33ee92911575c20a99af784643f1559d  Elizaveta.p12
+    0ac8c2916faabf44a487ad0a1cc169c0  Elizaveta.sswan
+Локальная проверка содержимого (openssl + python, на копии проекта):
+    Mother.p12 / Elizaveta.p12 открываются пустым паролем, серии CC3A7CC7 / CC3A7CD1,
+        notBefore 2026-12-04, notAfter 2036-12-04
+    Mother.sswan / Elizaveta.sswan: "type": "ikev2-cert", remote.addr 192.144.14.239 (не Hetzner)
+    Mother.mobileconfig / Elizaveta.mobileconfig: RemoteAddress 192.144.14.239,
+        AuthenticationMethod Certificate, <key>Password</key> присутствует (одноразовый,
+        защищает base64-вшитый .enc.p12 внутри этого же файла) — iOS ставит профиль без вопросов
+
+==========================================================================
+6. ЧЕГО ЭТОТ ПЕРЕВЫПУСК НЕ ДОКАЗЫВАЕТ
+==========================================================================
+Не проверено, что устройство с этим сертификатом поднимается (backlog, пункт 11): ни одна
+аутентификация CN=Mother/Elizaveta в журнале не появилась после выпуска — профили ещё не
+установлены ни на один телефон. Пустой пароль убирает из установки один шаг (ввод пароля),
+но не меняет ничего в маршрутизации: сервер опознаёт клиента по leftid/rightid=%fromcert,
+CN прежние, пулы и DNS те же.

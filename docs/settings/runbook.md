@@ -227,21 +227,26 @@ md5sum /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets > $B/md5-files
 printf '%s\n' $B > /root/vpn-backup-certs-latest
 EOS
 
-# 2) выпуск: отдельный пароль на каждый профиль, чтобы утечка одного не вскрывала другой
-ssh cloud.ru 'sudo -n bash -c "rm -f /etc/ipsec.d/.vpnconfig; VPN_PROTECT_CONFIG=yes ikev2.sh --addclient Mother"' < /dev/null
-#    скрипт напечатает пароль и пути /home/vadim/Mother.{p12,sswan,mobileconfig}
+# 2) выпуск БЕЗ пароля: пароля не будет ни в .p12, ни в .sswan, ни в .mobileconfig
+ssh cloud.ru 'sudo -n bash -c "test ! -e /etc/ipsec.d/.vpnconfig || rm -f /etc/ipsec.d/.vpnconfig; ikev2.sh --addclient Mother"' < /dev/null
+#    скрипт напечатает пути /home/vadim/Mother.{p12,sswan,mobileconfig} и НЕ напечатает пароль.
+#    Появление блока "*IMPORTANT* Password" = use_config_password почему-то стал 1: проверить,
+#    что /etc/ipsec.d/.vpnconfig отсутствует (он включает пароль сам по себе, без флага).
+#    VPN_PROTECT_CONFIG=yes здесь не нужен: он ломает мобильные профили, см. docs/settings/clients.md
 
 # 3) скачать в проект (каталог certs/ вне git: в .sswan/.mobileconfig ключ зашит base64)
 mkdir -p certs && chmod 700 certs && scp 'cloud.ru:/home/vadim/Mother.*' certs/
 
-# 4) проверить, что локальный файл — тот же сертификат, что на сервере
+# 4) проверить, что локальный файл — тот же сертификат, что на сервере, и что пароль пустой
 ssh cloud.ru 'sudo -n certutil -L -d sql:/etc/ipsec.d -n Mother' | sed -n '/Serial Number/,+1p;/Not After/p'
-openssl pkcs12 -in certs/Mother.p12 -passin pass:<тот_пароль> -nokeys -clcerts | openssl x509 -noout -serial -subject -issuer
+openssl pkcs12 -in certs/Mother.p12 -passin pass: -nokeys -clcerts | openssl x509 -noout -serial -subject -issuer
+openssl pkcs12 -in certs/Mother.p12 -passin pass:wrong -nokeys -clcerts   # обязан быть "Mac verify error"
 
-# 5) убедиться, что демон и конфиги не шелохнулись, и убрать пароль с сервера
+# 5) убедиться, что демон и конфиги не шелохнулись
 ssh cloud.ru 'sudo -n bash -s' <<'EOS'
 pgrep -a pluto; systemctl show ipsec.service -p NRestarts; ipsec briefstatus | sed -n 2,3p
 md5sum /etc/ipsec.conf /etc/ipsec.d/ikev2.conf /etc/ipsec.secrets
+crlutil -L -d sql:/etc/ipsec.d -n "IKEv2 VPN CA"       # записей отзыва стать больше не должно
 EOS
 ssh cloud.ru 'sudo -n rm -f /etc/ipsec.d/.vpnconfig'
 ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh          # 48 passed, 0 failed
@@ -250,20 +255,27 @@ ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh          # 48 passed, 0 faile
 Отзыв — в этом порядке и только так:
 
 ```bash
-ssh cloud.ru 'sudo -n ikev2.sh --revokeclient Mother'          # CRL + ipsec crls, без рестарта
-ssh cloud.ru 'sudo -n ikev2.sh --deleteclient Mother' --yes    # убрать сертификат и ключ из базы
+ssh cloud.ru 'sudo -n ikev2.sh --revokeclient Mother'             # CRL + ipsec crls, без рестарта
+ssh cloud.ru 'sudo -n ikev2.sh --deleteclient Mother --yes'       # убрать сертификат, ключ и файлы
 ssh cloud.ru 'sudo -n crlutil -L -d sql:/etc/ipsec.d -n "IKEv2 VPN CA"'   # серий обязан появиться
 ```
 
 `--deleteclient` сам по себе доступ **не** убирает (клиент со своим `.p12` продолжит
 подключаться) — об этом скрипт пишет предупреждение, и это подтверждено журналом 2025 года.
+Отсюда правило выбора, которое применили 2026-12-04 при перевыпуске `Mother`/`Elizaveta`:
+отзыв нужен ровно тогда, когда ключ мог оказаться чужим; если в журнале за всю жизнь сертификата
+нет ни одной аутентификации этим `CN`, достаточно удаления — иначе в списке, который нельзя
+разжать, появится запись ради ключа, который никуда не уходил.
 Бесплатная проверка отзыва без устройства: `--exportclient` на отозванный ник отказывает
 (`Certificate '…' has been revoked`).
 
-Почему рестарт не нужен (прочитано в коде до запуска): `export_client_config` вызывает
-`update_ikev2_conf`, тот матчит `ike=aes256-sha2,aes128-sha2,aes256-sha1,aes128-sha1$` с якорем
-по концу строки, а наша начинается с `aes_gcm_c_256-…` — значит ни `sed`, ни
-`restart_ipsec_service`. `--revokeclient` зовёт только `ipsec crls`.
+Почему рестарт не нужен (прочитано в коде до запуска, проверено замером). Ветка `--addclient`
+зовёт `create_client_cert` + `export_client_config` и сама `restart_ipsec_service` не вызывает.
+Единственный достижимый рестарт — внутри `update_ikev2_conf`: он матчит
+`ike=aes256-sha2,aes128-sha2,aes256-sha1,aes128-sha1$` с якорем по концу строки, а наша
+начинается с `aes_gcm_c_256-…` — значит ни `sed`, ни рестарт. `--revokeclient` зовёт только
+`ipsec crls`, `--deleteclient` — только `certutil`. Побочный вывод: если `ikev2.conf` когда-либо
+вернётся к дефолту скрипта, выпуск клиента начнёт перезапускать pluto и рвать SA клиентов.
 
 Не запускать: `--removeikev2` (снесёт CA, серверный сертификат и конфиг) и `vpnsetup.sh`.
 
