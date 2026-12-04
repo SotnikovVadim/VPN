@@ -21,7 +21,14 @@ UNITS=(vpn-chain-events.service vpn-chain-events.timer)
 sshrun() { ssh "$HOST" 'sudo -n bash -s' <<<"$1"; }
 
 tunnel_state() {
-  sshrun 'echo "route=$(ip -o route show table 100 | grep -c "^default ") conns=$(ipsec status 2>/dev/null | grep -c "^\"ikev2-cp\"") clients=$(ip xfrm state 2>/dev/null | awk "/^src/{print \$2; print \$4}" | grep -c "^192.168.4")"'
+  # clients used to be counted the way the observer counted them before backlog 10 - pool
+  # addresses in `ip xfrm state`, an output that never contains them - so this line printed
+  # "clients=0" with a phone in the tunnel. Worse than useless here: this is the before/after
+  # proof that installing the observer disturbed nothing, and a constant 0 proves nothing.
+  sshrun 'printf "route=%s conns=%s clients=%s\n" \
+    "$(ip -o route show table 100 | grep -c "^default ")" \
+    "$(ipsec status 2>/dev/null | grep -c "^\"ikev2-cp\"")" \
+    "$(ipsec briefstatus 2>/dev/null | sed -n "s/.*IPsec SAs: total(\([0-9]*\)).*/\1/p")"'
 }
 
 if [ "${REMOVE:-0}" = 1 ]; then

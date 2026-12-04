@@ -486,3 +486,8 @@
 {"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"direct_routes_dropped_from_table_N","msg":"direct routes dropped from table 100 (0 of 11531), re-installing"}
 {"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"direct_routes_restored_in_table_N","msg":"direct routes restored in table 100 (11531 of 11531)"}
 {"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"tunnel_route_added","msg":"tunnel route added (peer reachable)"}
+{"ts":"2026-12-04T18:15:47Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"213"}
+{"ts":"2026-12-04T18:18:25Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"215"}
+{"ts":"2026-12-04T18:24:30Z","ev":"client_up","cn":"VadimDesktop","peer":"95.130.129.24","sa":"217"}
+{"ts":"2026-12-04T18:38:10Z","ev":"client_down","cn":"VadimDesktop","peer":"95.130.129.24","sa":"217"}
+{"ts":"2026-12-04T18:44:12Z","ev":"clients","from":"0","to":"1","route":"present","prefixes":11532,"egress_fails":"0","clients":"1","wg":"fresh","ipsec":"conn_loaded"}
