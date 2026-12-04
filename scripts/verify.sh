@@ -92,7 +92,14 @@ expect "table $TABLE named 'chain'" "$TABLE chain" cat /etc/iproute2/rt_tables
 
 head_ "Routing table $TABLE"
 n=$(ip -o route show table "$TABLE" 2>/dev/null | grep -c 'via')
-if [ "$n" -gt "$MIN_PREFIXES" ]; then pass "$n direct RU prefixes installed"
+# MIN_PREFIXES alone is a weak floor: with ~11.5k expected, a 40% loss still passes it. The
+# batch and the list are supposed to be equal, so compare with the list when there is one -
+# this is the check that would have caught the table being emptied by a systemd-networkd
+# restart (2026-12-03/04, docs/notes/state.md) instead of 22 h of silent wrong routing.
+want=0; [ -s /opt/vpn-chain/lists/ru-prefixes.list ] && want=$(grep -c . /opt/vpn-chain/lists/ru-prefixes.list)
+if [ "$want" -gt 0 ] && [ "$n" -lt "$want" ]; then
+  fail "direct routes short: $n in table $TABLE, $want in lists/ru-prefixes.list - run /opt/vpn-chain/apply.sh guard"
+elif [ "$n" -gt "$MIN_PREFIXES" ]; then pass "$n direct RU prefixes installed (expected $want)"
 else fail "only $n RU prefixes installed - ru-prefixes.sh has not populated them"; fi
 if default_present; then
   pass "default route present (tunnel considered healthy)"

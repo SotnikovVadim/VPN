@@ -207,7 +207,7 @@ sample_clients() {
 sample_chain() {
   read_journal "$CHAIN_UNITS" "$CUR_CHAIN" chain
   [ -s "$J_LINES" ] || return 0
-  grep -E 'vpn-chain: (tunnel route|exit cannot|egress probe|FAILED|removed|batch|no RU prefix)' \
+  grep -E 'vpn-chain: (tunnel route|exit cannot|egress probe|FAILED|removed|batch|no RU prefix|direct routes)' \
     "$J_LINES" |
     while read -r line; do
       ts=$(printf '%s' "$line" | cut -d' ' -f1 | sed -E 's/[+-][0-9][0-9]:[0-9][0-9]$//')

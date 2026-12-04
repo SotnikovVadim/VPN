@@ -144,6 +144,38 @@ ensure_routes() {
 }
 
 # ------------------------------------------------------- tunnel state (health) --
+# The direct prefix set shares its table with the tunnel default, so anything that
+# reconfigures $DEV takes it away: when the interface's addresses go, the kernel drops
+# every "dev $DEV" route in every table. Measured 2026-12-03/04 - unattended-upgrades
+# restarts systemd-networkd near 06:1x MSK daily, and the table went 11529->1 and
+# 11532->1 within 25-55 s of that restart. Nothing brought the prefixes back before the
+# 04:20 ru-prefixes timer, so the RU split was silently off for 22 h with every
+# availability metric green: fail-close only ever guards the default route.
+#
+# Half rather than exact equality, not for speed: a single prefix that refuses to install
+# (conflict, stale assignment) would otherwise re-run the whole 11.5k batch every 30 s
+# forever. The failure guarded here is a wiped table, not a missing /32.
+routes_guard() {
+  local want=0 have
+  # not "grep -c . file || echo 0": on an existing but empty file grep prints "0" and still
+  # exits 1, so the fallback appends a second line and the test below becomes a bash error
+  [ -s "$DIR/lists/ru-prefixes.list" ] && want=$(grep -c . "$DIR/lists/ru-prefixes.list")
+  [ "$want" -gt 0 ] || return 0
+  # grep -c, not grep -q: see the pipefail note on default_present
+  have=$(ip -o route show table "$TABLE" 2>/dev/null | grep -c "dev $DEV ")
+  [ $((have * 2)) -lt "$want" ] || return 0
+
+  log "direct routes dropped from table $TABLE ($have of $want), re-installing"
+  ensure_routes
+  have=$(ip -o route show table "$TABLE" 2>/dev/null | grep -c "dev $DEV ")
+  if [ "$have" -ge "$want" ]; then
+    log "direct routes restored in table $TABLE ($have of $want)"
+    return 0
+  fi
+  log "FAILED: only $have of $want direct routes in table $TABLE after re-install"
+  return 1
+}
+
 tunnel_up() {
   # no 2>/dev/null here: a failed replace used to be logged as "route added",
   # which made the flapping default route impossible to explain from the journal
@@ -227,6 +259,7 @@ default_present() {
 
 tunnel_check() {
   ensure_rules; ensure_firewall; ensure_sysctl
+  routes_guard
   if tunnel_healthy; then
     default_present || { tunnel_up && log "tunnel route added (peer reachable)"; }
   else
@@ -259,6 +292,7 @@ case "${1:-check}" in
   firewall) ensure_firewall ;;
   sysctl)   ensure_sysctl ;;
   routes)   ensure_routes ;;
+  guard)    routes_guard ;;
   check)    tunnel_check ;;
   up)       tunnel_up ;;
   down)     tunnel_down ;;

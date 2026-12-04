@@ -418,3 +418,71 @@
 {"ts":"2026-12-02T21:25:58Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.45.0","sa":"7"}
 {"ts":"2026-12-02T21:26:42Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.45.0","sa":"7"}
 {"ts":"2026-12-02T21:26:42Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"9"}
+{"ts":"2026-12-03T01:29:05Z","ev":"prefixes","from":"11524","to":"11529","route":"present","prefixes":11529,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-03T03:14:37Z","ev":"prefixes","from":"11529","to":"1","route":"present","prefixes":1,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-03T03:13:48Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"9"}
+{"ts":"2026-12-03T03:13:49Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"1"}
+{"ts":"2026-12-03T04:03:03Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"3"}
+{"ts":"2026-12-03T04:09:46Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"1"}
+{"ts":"2026-12-03T04:37:32Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"3"}
+{"ts":"2026-12-03T06:10:04Z","ev":"client_up","cn":"VadimDesktop","peer":"95.130.129.24","sa":"89"}
+{"ts":"2026-12-03T06:14:28Z","ev":"client_down","cn":"VadimDesktop","peer":"95.130.129.24","sa":"89"}
+{"ts":"2026-12-03T06:18:54Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"91"}
+{"ts":"2026-12-03T06:25:17Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"91"}
+{"ts":"2026-12-03T06:25:40Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.209","sa":"93"}
+{"ts":"2026-12-03T06:29:43Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.209","sa":"93"}
+{"ts":"2026-12-03T06:29:44Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.209","sa":"95"}
+{"ts":"2026-12-03T06:39:22Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.209","sa":"95"}
+{"ts":"2026-12-03T07:57:40Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.145","sa":"99"}
+{"ts":"2026-12-03T09:46:22Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.145","sa":"99"}
+{"ts":"2026-12-03T10:09:08Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.145","sa":"110"}
+{"ts":"2026-12-03T10:24:35Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.145","sa":"110"}
+{"ts":"2026-12-03T11:34:03Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.145","sa":"115"}
+{"ts":"2026-12-03T12:10:20Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.145","sa":"115"}
+{"ts":"2026-12-03T12:10:40Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.145","sa":"117"}
+{"ts":"2026-12-03T13:57:07Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.145","sa":"117"}
+{"ts":"2026-12-03T14:20:33Z","ev":"apply","key":"egress_probe_failed","msg":"egress probe failed (1/2), route kept for now"}
+{"ts":"2026-12-03T15:19:24Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.111","sa":"119"}
+{"ts":"2026-12-03T15:28:14Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.111","sa":"119"}
+{"ts":"2026-12-03T15:34:51Z","ev":"client_up","cn":"VadimPhone","peer":"91.78.7.111","sa":"121"}
+{"ts":"2026-12-03T15:36:27Z","ev":"client_down","cn":"VadimPhone","peer":"91.78.7.111","sa":"121"}
+{"ts":"2026-12-03T15:36:40Z","ev":"client_up","cn":"VadimPhone","peer":"91.79.11.34","sa":"123"}
+{"ts":"2026-12-03T17:16:02Z","ev":"client_down","cn":"VadimPhone","peer":"91.79.11.34","sa":"123"}
+{"ts":"2026-12-03T17:19:34Z","ev":"client_up","cn":"VadimPhone","peer":"91.79.11.34","sa":"125"}
+{"ts":"2026-12-03T19:46:50Z","ev":"client_up","cn":"VadimPhone","peer":"91.79.11.34","sa":"128"}
+{"ts":"2026-12-03T19:47:12Z","ev":"client_down","cn":"VadimPhone","peer":"91.79.11.34","sa":"128"}
+{"ts":"2026-12-03T19:47:12Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"130"}
+{"ts":"2026-12-03T19:53:59Z","ev":"client_down","cn":"VadimPhone","peer":"91.79.11.34","sa":"125"}
+{"ts":"2026-12-03T00:00:00Z","ev":"daily","day":"2026-12-03","down_minutes":0.0,"route_transitions":0,"client_up":16,"client_down":16,"certs":{"VadimPhone":15,"VadimDesktop":1},"failclose_decisions":0,"probe_kept":1,"batch_errors":0,"prefix_changes":2,"routes_missing_from_table":11528,"ikev1_probes":82,"ikev1_peers":10,"blind_events":0,"blind_seconds":0,"reanchor":0}
+{"ts":"2026-12-04T01:23:47Z","ev":"prefixes","from":"1","to":"11532","route":"present","prefixes":11532,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T03:24:57Z","ev":"prefixes","from":"11532","to":"1","route":"present","prefixes":1,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T05:41:16Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"130"}
+{"ts":"2026-12-04T09:39:46Z","ev":"client_up","cn":"VadimDesktop","peer":"95.130.129.24","sa":"167"}
+{"ts":"2026-12-04T09:46:10Z","ev":"client_down","cn":"?","peer":"95.130.129.24","sa":"156"}
+{"ts":"2026-12-04T09:47:54Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"171"}
+{"ts":"2026-12-04T10:12:09Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"171"}
+{"ts":"2026-12-04T11:24:42Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"184"}
+{"ts":"2026-12-04T13:03:53Z","ev":"apply","key":"egress_probe_failed","msg":"egress probe failed (1/2), route kept for now"}
+{"ts":"2026-12-04T13:06:03Z","ev":"egress_fails","from":"0","to":"1","route":"present","prefixes":1,"egress_fails":"1","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T13:05:34Z","ev":"apply","key":"egress_probe_failed","msg":"egress probe failed (1/2), route kept for now"}
+{"ts":"2026-12-04T13:07:07Z","ev":"egress_fails","from":"1","to":"0","route":"present","prefixes":1,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T14:21:18Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"192"}
+{"ts":"2026-12-04T14:26:09Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"184"}
+{"ts":"2026-12-04T14:29:31Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"192"}
+{"ts":"2026-12-04T14:39:35Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"195"}
+{"ts":"2026-12-04T15:06:26Z","ev":"client_down","cn":"VadimDesktop","peer":"95.130.129.24","sa":"167"}
+{"ts":"2026-12-04T15:06:32Z","ev":"client_up","cn":"VadimDesktop","peer":"95.130.129.24","sa":"198"}
+{"ts":"2026-12-04T17:59:23Z","ev":"prefixes","from":"1","to":"11532","route":"present","prefixes":11532,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:00:52Z","ev":"client_down","cn":"VadimDesktop","peer":"95.130.129.24","sa":"198"}
+{"ts":"2026-12-04T18:02:37Z","ev":"route","from":"present","to":"absent","route":"absent","prefixes":0,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:02:37Z","ev":"prefixes","from":"11532","to":"0","route":"absent","prefixes":0,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:02:37Z","ev":"apply","key":"direct_routes_dropped_from_table_N","msg":"direct routes dropped from table 100 (0 of 11531), re-installing"}
+{"ts":"2026-12-04T18:03:38Z","ev":"route","from":"absent","to":"present","route":"present","prefixes":11532,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:03:38Z","ev":"prefixes","from":"0","to":"11532","route":"present","prefixes":11532,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:02:37Z","ev":"apply","key":"direct_routes_restored_in_table_N","msg":"direct routes restored in table 100 (11531 of 11531)"}
+{"ts":"2026-12-04T18:02:37Z","ev":"apply","key":"tunnel_route_added","msg":"tunnel route added (peer reachable)"}
+{"ts":"2026-12-04T18:10:40Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"195"}
+{"ts":"2026-12-04T18:12:03Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"213"}
+{"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"direct_routes_dropped_from_table_N","msg":"direct routes dropped from table 100 (0 of 11531), re-installing"}
+{"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"direct_routes_restored_in_table_N","msg":"direct routes restored in table 100 (11531 of 11531)"}
+{"ts":"2026-12-04T18:12:07Z","ev":"apply","key":"tunnel_route_added","msg":"tunnel route added (peer reachable)"}

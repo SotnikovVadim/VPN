@@ -25,7 +25,8 @@ ssh cloud.ru   'sudo -n bash -s' < scripts/ru-sweep.sh         # 46 direct / 0 t
 | маршрут клиента | `ssh cloud.ru 'sudo -n ip route get 13.107.42.14 from 192.168.43.10 iif enp3s0'` | `dev wg0 table chain` = в туннеле; `via 192.144.14.1` = прямо |
 | туннель цел? | `ssh hetzner.com 'sudo -n wg show wg0 latest-handshakes'` | возраст хендшейка; ~150 с в простое — норма, сотни секунд — проблемы |
 | clamp цел? | `ssh hetzner.com 'sudo -n iptables -L WGIN -vn'` | ACCEPT растёт, DROP стабильно 1 (иначе кто-то стучится) |
-| сколько RU-маршрутов | `ssh cloud.ru 'sudo -n ip route show table 100 \| wc -l'` | ≈ 11524 |
+| сколько RU-маршрутов | `ssh cloud.ru 'sudo -n ip route show table 100 \| wc -l'` | ≈ 11532 (11531 direct + default). 1 — значит direct-набор слетел, см. строку ниже |
+| direct-набор цел? | `ssh cloud.ru 'sudo -n /opt/vpn-chain/apply.sh guard'` | тихо = цел; `direct routes dropped … re-installing` = ядро сняло маршруты `dev enp3s0` (это делает `systemd-networkd` при рестарте) и guard уже вернул их |
 
 `ipsec statusall` в LibreSwan 5 **не существует** («unknown IPsec command»). Рабочие:
 `status`, `briefstatus`, `listall`, `connectionstatus`, `showstates`, `trafficstatus`,

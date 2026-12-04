@@ -1,0 +1,137 @@
+# Drill: routes_guard restores table 100 after a full wipe (cloud.ru, 2026-12-04)
+# Trigger: ip route flush table 100 by hand, to reproduce what systemd-networkd
+# restarts do on their own at ~06:1x MSK daily (see docs/notes/pitfalls.md).
+# Recovery is done by the 30s vpn-chain-health.timer -> apply.sh check -> routes_guard.
+
+## 1s samples (UTC)
+18:02:11 direct=11531 default=1
+18:02:12 direct=11531 default=1
+18:02:13 direct=0 default=0
+18:02:14 direct=0 default=0
+18:02:15 direct=0 default=0
+18:02:16 direct=0 default=0
+18:02:17 direct=0 default=0
+18:02:18 direct=0 default=0
+18:02:20 direct=0 default=0
+18:02:21 direct=0 default=0
+18:02:22 direct=0 default=0
+18:02:23 direct=0 default=0
+18:02:24 direct=0 default=0
+18:02:25 direct=0 default=0
+18:02:26 direct=0 default=0
+18:02:27 direct=0 default=0
+18:02:28 direct=0 default=0
+18:02:29 direct=0 default=0
+18:02:30 direct=0 default=0
+18:02:31 direct=0 default=0
+18:02:32 direct=0 default=0
+18:02:33 direct=0 default=0
+18:02:34 direct=0 default=0
+18:02:35 direct=0 default=0
+18:02:36 direct=0 default=0
+18:02:37 direct=0 default=0
+18:02:38 direct=11531 default=1
+18:02:39 direct=11531 default=1
+18:02:40 direct=11531 default=1
+18:02:41 direct=11531 default=1
+18:02:42 direct=11531 default=1
+18:02:43 direct=11531 default=1
+18:02:44 direct=11531 default=1
+18:02:45 direct=11531 default=1
+18:02:46 direct=11531 default=1
+18:02:47 direct=11531 default=1
+18:02:49 direct=11531 default=1
+18:02:50 direct=11531 default=1
+18:02:51 direct=11531 default=1
+18:02:52 direct=11531 default=1
+18:02:53 direct=11531 default=1
+18:02:54 direct=11531 default=1
+18:02:55 direct=11531 default=1
+18:02:56 direct=11531 default=1
+18:02:57 direct=11531 default=1
+18:02:58 direct=11531 default=1
+18:02:59 direct=11531 default=1
+18:03:00 direct=11531 default=1
+18:03:02 direct=11531 default=1
+18:03:03 direct=11531 default=1
+18:03:04 direct=11531 default=1
+18:03:05 direct=11531 default=1
+18:03:06 direct=11531 default=1
+18:03:07 direct=11531 default=1
+18:03:08 direct=11531 default=1
+18:03:09 direct=11531 default=1
+18:03:10 direct=11531 default=1
+18:03:11 direct=11531 default=1
+18:03:12 direct=11531 default=1
+18:03:13 direct=11531 default=1
+
+## health unit journal
+2026-12-04T21:02:37+03:00 vpn apply.sh[457950]: vpn-chain: direct routes dropped from table 100 (0 of 11531), re-installing
+2026-12-04T21:02:37+03:00 vpn apply.sh[457950]: vpn-chain: direct routes restored in table 100 (11531 of 11531)
+2026-12-04T21:02:37+03:00 vpn apply.sh[457950]: vpn-chain: tunnel route added (peer reachable)
+
+## split after recovery
+5.255.255.77     -> 5.255.255.77 from 192.168.43.10 via 192.144.14.1 dev enp3s0 table chain 
+77.88.8.8        -> 77.88.8.8 from 192.168.43.10 via 192.144.14.1 dev enp3s0 table chain 
+13.107.42.14     -> 13.107.42.14 from 192.168.43.10 dev wg0 table chain 
+149.154.167.91   -> 149.154.167.91 from 192.168.43.10 dev wg0 table chain 
+
+## observer lines for the event (logs/cloud.ru.events.log)
+{"ts":"2026-12-04T18:00:52Z","ev":"client_down","cn":"VadimDesktop","peer":"95.130.129.24","sa":"198"}
+{"ts":"2026-12-04T18:02:37Z","ev":"route","from":"present","to":"absent","route":"absent","prefixes":0,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:02:37Z","ev":"prefixes","from":"11532","to":"0","route":"absent","prefixes":0,"egress_fails":"0","clients":0,"wg":"fresh"}
+{"ts":"2026-12-04T18:02:37Z","ev":"apply","key":"direct_routes_dropped_from_table_N","msg":"direct routes dropped from table 100 (0 of 11531), re-installing"}
+
+## ru-sweep.sh after the fix
+  46 addresses direct, 0 through the exit
+## verify.sh after the fix
+  48 passed, 0 failed
+
+## Second run, after the want-computation fix (final deployed md5 89809e90…)
+T0 flush at 18:11:39 UTC; restored at 18:12:08 UTC -> 29 s, one health cycle.
+18:12:03 direct=0 default=0
+18:12:04 direct=0 default=0
+18:12:05 direct=0 default=0
+18:12:06 direct=0 default=0
+18:12:07 direct=0 default=0
+18:12:08 direct=11531 default=1
+18:12:09 direct=11531 default=1
+18:12:10 direct=11531 default=1
+18:12:11 direct=11531 default=1
+18:12:12 direct=11531 default=1
+18:12:13 direct=11531 default=1
+18:12:14 direct=11531 default=1
+18:12:15 direct=11531 default=1
+18:12:16 direct=11531 default=1
+18:12:17 direct=11531 default=1
+18:12:19 direct=11531 default=1
+18:12:20 direct=11531 default=1
+18:12:21 direct=11531 default=1
+18:12:22 direct=11531 default=1
+18:12:23 direct=11531 default=1
+18:12:24 direct=11531 default=1
+18:12:25 direct=11531 default=1
+18:12:26 direct=11531 default=1
+18:12:27 direct=11531 default=1
+18:12:28 direct=11531 default=1
+18:12:29 direct=11531 default=1
+18:12:30 direct=11531 default=1
+18:12:31 direct=11531 default=1
+18:12:33 direct=11531 default=1
+18:12:34 direct=11531 default=1
+18:12:35 direct=11531 default=1
+18:12:36 direct=11531 default=1
+18:12:37 direct=11531 default=1
+18:12:38 direct=11531 default=1
+18:12:39 direct=11531 default=1
+
+## journal (final version)
+2026-12-04T21:12:07+03:00 vpn apply.sh[462237]: vpn-chain: direct routes dropped from table 100 (0 of 11531), re-installing
+2026-12-04T21:12:07+03:00 vpn apply.sh[462237]: vpn-chain: direct routes restored in table 100 (11531 of 11531)
+2026-12-04T21:12:07+03:00 vpn apply.sh[462237]: vpn-chain: tunnel route added (peer reachable)
+
+## state after both drills
+  table 100 = 11532 routes (11531 direct + default)
+  5.255.255.77 -> via 192.144.14.1 dev enp3s0 table chain
+  13.107.42.14 -> dev wg0 table chain
+  survived by: unattended apt restarts networkd daily; the wipe now costs <=35 s
