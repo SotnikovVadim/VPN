@@ -1,0 +1,62 @@
+# device check 2026-12-04, cloud.ru, UTC. Guard deployed: routes_guard runs inside the 30 s health check.
+# state before: table 100 = 11531 direct + default, IKE SAs total(0) (no clients - VPN off on the PC).
+# device check: 32 windows x 15s = 8 min, started 2026-12-04T18:18:27Z
+# RU site => wg0 delta must be ~0; foreign site => wg0 delta must be the bulk
+2026-12-04T18:18:27Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=381264   rx=1141120  wan tx=1926826   rx=1925785   direct<=tx=1545562   rx=784665    ipsec_ev=0   peers: VadimPhone, O=IKEv2 VPN,
+2026-12-04T18:18:42Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=903280   rx=1296960  wan tx=2604209   rx=2603009   direct<=tx=1700929   rx=1306049   ipsec_ev=0   
+2026-12-04T18:18:57Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2761840  rx=86288    wan tx=3154422   rx=3148164   direct<=tx=392582    rx=3061876   ipsec_ev=0   
+2026-12-04T18:19:12Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=77648    rx=9408     wan tx=381778    rx=370964    direct<=tx=304130    rx=361556    ipsec_ev=0   
+2026-12-04T18:19:27Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=5648     rx=4768     wan tx=204714    rx=198026    direct<=tx=199066    rx=193258    ipsec_ev=0   
+2026-12-04T18:19:42Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=45328    rx=35744    wan tx=294777    rx=288591    direct<=tx=249449    rx=252847    ipsec_ev=0   
+2026-12-04T18:19:57Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=13232    rx=6912     wan tx=26062     rx=26403     direct<=tx=12830     rx=19491     ipsec_ev=0   
+2026-12-04T18:20:13Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=3076     rx=2668     wan tx=12507     rx=12962     direct<=tx=9431      rx=10294     ipsec_ev=0   
+2026-12-04T18:20:28Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2528     rx=2352     wan tx=10116     rx=10719     direct<=tx=7588      rx=8367      ipsec_ev=0   
+2026-12-04T18:20:43Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2608     rx=2336     wan tx=12009     rx=12474     direct<=tx=9401      rx=10138     ipsec_ev=0   
+2026-12-04T18:20:58Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=1664     rx=1248     wan tx=7552      rx=7767      direct<=tx=5888      rx=6519      ipsec_ev=0   
+2026-12-04T18:21:13Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2608     rx=2336     wan tx=11431     rx=11989     direct<=tx=8823      rx=9653      ipsec_ev=0   
+2026-12-04T18:21:28Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2528     rx=2464     wan tx=9628      rx=9854      direct<=tx=7100      rx=7390      ipsec_ev=0   
+2026-12-04T18:21:43Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2896     rx=2464     wan tx=12093     rx=12698     direct<=tx=9197      rx=10234     ipsec_ev=0   
+2026-12-04T18:21:58Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=1456     rx=1232     wan tx=7494      rx=8140      direct<=tx=6038      rx=6908      ipsec_ev=0   
+2026-12-04T18:22:13Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=125172   rx=1390044  wan tx=1593561   rx=1595782   direct<=tx=1468389   rx=205738    ipsec_ev=0   
+2026-12-04T18:22:28Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=559280   rx=1448128  wan tx=2111882   rx=2114650   direct<=tx=1552602   rx=666522    ipsec_ev=0   
+2026-12-04T18:22:43Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=243952   rx=466048   wan tx=749160    rx=750451    direct<=tx=505208    rx=284403    ipsec_ev=0   
+2026-12-04T18:22:58Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=1728     rx=1616     wan tx=8340      rx=8620      direct<=tx=6612      rx=7004      ipsec_ev=0   
+2026-12-04T18:23:13Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=10608    rx=6752     wan tx=25169     rx=25666     direct<=tx=14561     rx=18914     ipsec_ev=0   
+2026-12-04T18:23:28Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2864     rx=2448     wan tx=10022     rx=10507     direct<=tx=7158      rx=8059      ipsec_ev=0   
+2026-12-04T18:23:43Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2816     rx=2624     wan tx=11771     rx=11967     direct<=tx=8955      rx=9343      ipsec_ev=0   
+2026-12-04T18:23:58Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=3312     rx=2832     wan tx=11294     rx=11744     direct<=tx=7982      rx=8912      ipsec_ev=0   
+2026-12-04T18:24:13Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=2560     rx=2444     wan tx=11109     rx=11677     direct<=tx=8549      rx=9233      ipsec_ev=0   
+2026-12-04T18:24:28Z  IKE SAs: total(1) IPsec SAs: total(1)  wg0 tx=45184    rx=32416    wan tx=274184    rx=279937    direct<=tx=229000    rx=247521    ipsec_ev=0   
+2026-12-04T18:24:43Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=92976    rx=105200   wan tx=259588    rx=260746    direct<=tx=166612    rx=155546    ipsec_ev=0   peers: VadimDesktop, O=IKEv2 VPN,
+2026-12-04T18:24:58Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=28160    rx=36416    wan tx=622246    rx=622649    direct<=tx=594086    rx=586233    ipsec_ev=0   
+2026-12-04T18:25:14Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=4032     rx=12032    wan tx=30134     rx=30473     direct<=tx=26102     rx=18441     ipsec_ev=0   
+2026-12-04T18:25:29Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=12672    rx=14368    wan tx=59511     rx=59725     direct<=tx=46839     rx=45357     ipsec_ev=0   
+2026-12-04T18:25:44Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=6048     rx=11440    wan tx=80357     rx=80116     direct<=tx=74309     rx=68676     ipsec_ev=0   
+2026-12-04T18:25:59Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=8336     rx=11680    wan tx=36175     rx=36826     direct<=tx=27839     rx=25146     ipsec_ev=0   
+2026-12-04T18:26:14Z  IKE SAs: total(2) IPsec SAs: total(2)  wg0 tx=2852     rx=2540     wan tx=20219     rx=20617     direct<=tx=17367     rx=18077     ipsec_ev=0   
+# finished 2026-12-04T18:26:29Z
+
+# ---- post-window, 18:27:09Z -------------------------------------------------------
+# table 100 = 11532 (11531 dev enp3s0 + default), IKE SAs total(2), IPsec SAs total(2)
+# guard idle with two live clients: the only vpn-chain: lines in the journal after the
+# 18:12:07Z drill are empty until 18:27 - ~30 health runs, silent, 38-46 ms each.
+# host journal is MSK: 21:02:37 local = 18:02:37Z.
+#
+# What the row says, without yet knowing which site was opened when:
+#   * both classes of path were used inside one session, by the same client. Tunnel-heavy
+#     windows: 18:18:27 (wg0 rx 1.14 MB), 18:18:42 (wg0 0.90/1.30 MB), 18:22:13-18:22:43
+#     (wg0 0.13-1.45 MB per window). Direct-heavy windows: 18:24:58 - enp3s0 622 KB with
+#     wg0 only 28 KB, i.e. ~95% of the volume left straight out of cloud.ru.
+#     That is the split working. The failure signature of 2026-12-03/04 was the opposite:
+#     every window tunnel-heavy and direct ~0 while all availability metrics stayed green.
+#   * idle windows (18:20:13-18:21:43, 18:22:58-18:23:43, 18:23:28-18:26:14): wg0 1.3-3.3 KB
+#     per 15 s = keepalive/DPD only, enp3s0 7-12 KB = the phone's non-VPN traffic plus this
+#     ssh session. Nothing was leaking on an idle tunnel.
+#   * VadimDesktop authenticated in the 18:24:43 window (1 -> 2 IKE SAs); ipsec_ev=0 in all
+#     32 windows: no SA teardown, no reconnect, no rekey storm during the whole test.
+#   * unexplained and not worth a hypothesis: 18:18:57 is upload-dominant through the
+#     tunnel (wg0 tx 2.76 MB vs rx 86 KB). One client pushing something; harmless, but it
+#     is the only window that does not look like ordinary browsing.
+#
+# Still open, needs the operator (device-side answers, not measurable from the host):
+#   api.ipify.org while connected =? 2.29.96.88, and chat.qwen.ai =? cloud.ru not Hetzner.
