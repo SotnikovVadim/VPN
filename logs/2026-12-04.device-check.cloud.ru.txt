@@ -58,5 +58,29 @@
 #     tunnel (wg0 tx 2.76 MB vs rx 86 KB). One client pushing something; harmless, but it
 #     is the only window that does not look like ordinary browsing.
 #
-# Still open, needs the operator (device-side answers, not measurable from the host):
-#   api.ipify.org while connected =? 2.29.96.88, and chat.qwen.ai =? cloud.ru not Hetzner.
+# ---- operator answers, 2026-12-04 ---------------------------------------------------
+#   api.ipify.org with the VPN on => 2.29.96.88. Confirmed by Vadim from the device.
+#   chat.qwen.ai - checked from the server instead, and the check turned out to be the
+#   interesting part:
+#     direct-hosts.list resolves to 8.209.5.182 / 8.209.7.101 (chat, auth) and
+#     8.209.5.254 / 8.209.6.122 (api); token-plan... to 43.98.173.108 / 47.84.193.37.
+#     All eight have a route in table 100 "via 192.144.14.1 dev enp3s0" (installed as /32
+#     via ru-prefixes.list, printed WITHOUT the /32 by `ip route` - pitfalls.md), and the
+#     decision for a client is direct:
+#       8.209.5.182 from 192.168.43.10 iif enp3s0 -> via 192.144.14.1 dev enp3s0 table chain
+#       13.107.42.14 from 192.168.43.10 iif enp3s0 -> dev wg0 table chain
+#     So the bypass is in force for every address the pushed resolver can return: 77.88.8.8,
+#     8.8.8.8 and 1.1.1.1 all answer 8.209.5.182 + 8.209.7.101 when asked from cloud.ru.
+#   What this exposed, and it is a boundary of the design rather than a bug: qwen.ai is
+#   GeoDNS by QUERY LOCATION. Asked from the exit, the same resolvers answer differently -
+#   from hetzner.com: 1.1.1.1 -> 47.77.4.100 47.77.67.38, 8.8.8.8 -> 170.33.12.244,
+#   9.9.9.9 -> 170.33.12.244. A browser with DoH resolves through a resolver it reaches
+#   over the tunnel, sees a Helsinki source, gets an address that is not in the bypass set,
+#   and Qwen then rides the exit: connect to api.qwen.ai 541 ms from the exit against
+#   313 ms from cloud.ru. Nothing fails, the bypass just quietly disappears. The device
+#   check is therefore about the address, not about the page loading:
+#     curl -s -o /dev/null -w '%{remote_ip}\n' https://chat.qwen.ai     -> 8.209.*
+#   Side observation, deliberately not chased: host-origin https://www.linkedin.com from
+#   cloud.ru itself fails TLS (rc=35, ip 172.64.146.215) while the same request through the
+#   exit succeeds. Client traffic never uses cloud.ru's own route to Cloudflare, and
+#   verify.sh checks linkedin through the tunnel (200/301), so nothing here is a regression.
