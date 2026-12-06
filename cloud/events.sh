@@ -190,6 +190,9 @@ read_journal() {
 # 2026-12-02 (a guessed pattern here produces a silent zero, see docs/notes/pitfalls.md):
 #   up    "ikev2-cp"[392] 91.78.43.163 #1057: responder established IKE SA; authenticated
 #         peer certificate 'CN=VadimPhone, O=IKEv2 VPN' and 3072-bit ...
+#   up    the same line, but the peer named by NSS nickname:
+#         ... authenticated peer certificate '@Elizaveta' and 3072-bit PKCS#1 1.5 RSA with
+#         SHA1 signature issued by 'CN=IKEv2 VPN CA, O=IKEv2 VPN'   (seen 2026-12-06 13:17Z)
 #   down  #1044: deleting IKE SA (established IKE SA)   / (ESTABLISHED_IKE_SA)
 #         / deleting lingering IKE SA (...)
 # Teardown lines carry no certificate name, so #<sa id> seen on the way up is remembered
@@ -211,8 +214,23 @@ sample_clients() {
       # across a restart - the peer address makes it so.
       key = peer ":" id
       if (index($0, "authenticated peer certificate")) {
-        if (match($0, /CN=[A-Za-z0-9._-]+/)) {
-          name = substr($0, RSTART + 3, RLENGTH - 3)
+        # Take the name out of the quoted certificate string, not out of the first CN= on
+        # the line: pluto writes the peer as CN=VadimPhone, O=IKEv2 VPN when it knows the
+        # subject, but sometimes as the NSS nickname @Elizaveta - and then the first CN= on
+        # the line is the issuing CA (CN=IKEv2 VPN CA), which filed that session under a
+        # phantom client "IKEv2" and poisoned the certs column.
+        # No apostrophes anywhere in this program, including comments: it is passed to awk
+        # inside single quotes, and one apostrophe silently truncates the program.
+        pc = index($0, "peer certificate ")
+        if (pc > 0) {
+          rest = substr($0, pc + 18)
+          e = index(rest, sprintf("%c", 39))
+          cert = (e > 1 ? substr(rest, 1, e - 1) : rest)
+          if (substr(cert, 1, 3) == "CN=") name = substr(cert, 4)
+          else if (substr(cert, 1, 1) == "@") name = substr(cert, 2)
+          else name = cert
+          sub(/,.*/, "", name); sub(/^[ \t]+|[ \t]+$/, "", name)
+          if (name == "") name = "?"
           if (id != "") { cn[key] = name; print key, name >> map }
           printf "{\"ts\":\"%sZ\",\"ev\":\"client_up\",\"cn\":\"%s\",\"peer\":\"%s\",\"sa\":\"%s\"}\n", ts, name, peer, id
         }
