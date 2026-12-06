@@ -668,3 +668,5 @@
 {"ts":"2026-12-06T19:24:35Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"1"}
 {"ts":"2026-12-06T19:29:57Z","ev":"client_down","cn":"VadimPhone","peer":"95.130.129.24","sa":"1"}
 {"ts":"2026-12-06T19:30:00Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"3"}
+{"ts":"2026-12-06T19:37:07Z","ev":"clients","from":"1","to":"2","route":"present","prefixes":11533,"egress_fails":"0","clients":"2","wg":"fresh","ipsec":"conn_loaded"}
+{"ts":"2026-12-06T19:36:58Z","ev":"client_up","cn":"Elizaveta","peer":"31.173.85.222","sa":"5"}

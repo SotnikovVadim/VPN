@@ -236,24 +236,18 @@ sample_clients() {
         }
       } else if (match($0, /deleting (lingering )?IKE SA \((established IKE SA|ESTABLISHED_IKE_SA)\)/)) {
         printf "{\"ts\":\"%sZ\",\"ev\":\"client_down\",\"cn\":\"%s\",\"peer\":\"%s\",\"sa\":\"%s\"}\n", ts, (key in cn ? cn[key] : "?"), peer, id
-      } else if (index($0, "deleting IKE SA (sent IKE_SA_INIT response)") ||
-                 index($0, "larval unsecured IKE SA responder")) {
-        # keyed by the day of the log line, not by "today": a backfill spans days and
-        # filing it all under the day it was read would make one day look attacked and
-        # the other thirteen look clean.
-        d = substr(ts, 1, 10)
-        dayscan[d]++
-        if (peer != "") print "PEER", d, peer
       }
     }
-    END { for (d in dayscan) printf "SCAN %s %d\n", d, dayscan[d] }
   ' "$J_LINES" > "$out"
   grep '^{' "$out" >> "$LOG" || :
-  # Scanner churn gets no line of its own (one per probe is what made the journal
-  # unreadable), but the daily tally is what decides whether ikev1-policy=drop is worth
-  # editing /etc/ipsec.conf for - docs/notes/backlog.md, item 0.1.
-  awk -v sd="$STATE_DIR" '/^SCAN /{print $3 >> (sd "/scan." $2)}' "$out"
-  awk -v sd="$STATE_DIR" '/^PEER /{print $3 >> (sd "/peers." $2)}' "$out"
+  # Probe volume is not counted any more. The tally existed to answer "is
+  # ikev1-policy=drop worth the edit" (backlog 0.1), that question was answered on
+  # 2026-12-06, and the rule since is that the daily summary covers this project's own
+  # certificates and nothing else - a stranger's packet is not an event about a client.
+  # The evidence is still in the journal when it is needed. Window unit is lowercase:
+  # "--since -24H" fails to parse, journalctl prints nothing, and the count reads as a
+  # quiet internet (pitfalls.md).
+  #   journalctl -u ipsec --since "-24h" --utc | grep -c "larval unsecured IKE SA"
   [ -f "$CNMAP" ] && tail -n "$MAP_MAX" "$CNMAP" > "$CNMAP.t" && mv "$CNMAP.t" "$CNMAP"
   return 0
 }
@@ -283,10 +277,8 @@ sample_chain() {
 # each day the minutes it actually owned.
 summary() {
   local day=${1:-$(date -ud 'yesterday' +%Y-%m-%d)}
-  local nday gap sc sp want
+  local nday gap want
   nday=$(date -ud "$day + 1 day" +%Y-%m-%d)
-  sc=$(awk '{s += $1} END{print s + 0}' "$STATE_DIR/scan.$day" 2>/dev/null)
-  sp=$(sort -u "$STATE_DIR/peers.$day" 2>/dev/null | wc -l)
   # ip route prints a host route as "1.2.3.4", the batch writes "1.2.3.4/32" - without
   # normalising both sides the diff reports the direct-hosts entries as missing.
   gap=$(comm -23 <(awk '$1=="route" && $2=="replace" {print $3}' "$DIR/lists/ru-routes.batch" 2>/dev/null |
@@ -300,7 +292,7 @@ summary() {
   # Not "grep -c . file || echo 0": on an existing but empty file that prints 0 twice.
   want=0
   [ -s "$DIR/lists/ru-prefixes.list" ] && want=$(grep -c . "$DIR/lists/ru-prefixes.list")
-  TZ=UTC0 awk -v day="$day" -v nday="$nday" -v gap="$gap" -v sc="${sc:-0}" -v sp="${sp:-0}" \
+  TZ=UTC0 awk -v day="$day" -v nday="$nday" -v gap="$gap" \
       -v want="$want" '
     function ep(s,  x) { x = s; gsub(/[-:TZ]/, " ", x); return mktime(x) }
     BEGIN { d0 = ep(day "T00:00:00Z"); d1 = ep(nday "T00:00:00Z"); pmin = -1; pre = -1; pmax = 0 }
@@ -385,8 +377,13 @@ summary() {
       else broken = (lim > 0 && pm * 2 < lim) ? 1 : 0
       s = ""
       for (c in seen) s = s (s == "" ? "" : ",") "\"" c "\":" seen[c]
-      printf "{\"ts\":\"%s\",\"ev\":\"daily\",\"day\":\"%s\",\"down_minutes\":%.1f,\"route_transitions\":%d,\"client_up\":%d,\"client_down\":%d,\"certs\":{%s},\"failclose_decisions\":%d,\"probe_kept\":%d,\"batch_errors\":%d,\"prefix_changes\":%d,\"routes_missing_from_table\":%d,\"prefixes_min\":%d,\"direct_broken\":%d,\"ikev1_probes\":%d,\"ikev1_peers\":%d,\"blind_events\":%d,\"blind_seconds\":%d,\"reanchor\":%d}\n", \
-        day "T00:00:00Z", day, down / 60, n + 0, un + 0, dn + 0, s, fc + 0, kp + 0, be + 0, px + 0, gap + 0, pm + 0, broken + 0, sc + 0, sp + 0, bl + 0, bls + 0, ra + 0
+      # This line IS the daily schema: collect-logs.sh renders its TSV from exactly these
+      # keys. ikev1_probes and ikev1_peers were dropped from it on 2026-12-06 - the summary
+      # covers the certificates of this project, and the counters for packets from strangers
+      # are still present in every daily line written before that date. No apostrophes in
+      # here: the program is passed in single quotes and one closes it mid-comment.
+      printf "{\"ts\":\"%s\",\"ev\":\"daily\",\"day\":\"%s\",\"down_minutes\":%.1f,\"route_transitions\":%d,\"client_up\":%d,\"client_down\":%d,\"certs\":{%s},\"failclose_decisions\":%d,\"probe_kept\":%d,\"batch_errors\":%d,\"prefix_changes\":%d,\"routes_missing_from_table\":%d,\"prefixes_min\":%d,\"direct_broken\":%d,\"blind_events\":%d,\"blind_seconds\":%d,\"reanchor\":%d}\n", \
+        day "T00:00:00Z", day, down / 60, n + 0, un + 0, dn + 0, s, fc + 0, kp + 0, be + 0, px + 0, gap + 0, pm + 0, broken + 0, bl + 0, bls + 0, ra + 0
     }
   ' "$LOG"
 }
@@ -416,9 +413,9 @@ case "${1:-sample}" in
       i=$((i + 1))
       d=$(date -ud "$d + 1 day" +%Y-%m-%d)
     done
-    # The per-day tallies are already folded into the daily line, so they only have to
-    # outlive it by a month.
-    find "$STATE_DIR" -maxdepth 1 \( -name 'scan.*' -o -name 'peers.*' \) -mtime +40 -delete
+    # The retired per-day scanner files (scan.*, peers.*) stopped being written on
+    # 2026-12-06 and were removed from the host by hand; nothing here touches them, so a
+    # leftover copy would simply be an old file, not a counter.
     printf '%s\n' "$today" > "$STATE_DIR/last_summary"
     ;;
   status)

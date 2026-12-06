@@ -42,6 +42,14 @@ if [ "${REMOVE:-0}" = 1 ]; then
 fi
 
 bash -n "$HERE/cloud/events.sh" || { echo "events.sh does not parse, nothing uploaded" >&2; exit 1; }
+# bash -n is necessary and not sufficient: an apostrophe in an awk comment closes the
+# single-quoted program, the shell sees two strings that concatenate, and the file parses
+# fine and then dies on the host at runtime (docs/notes/pitfalls.md, third time 2026-12-06).
+# So run the aggregation over the committed log first - a broken program costs nothing here.
+[ -r "$HERE/logs/cloud.ru.events.log" ] ||
+  { echo "no logs/cloud.ru.events.log, cannot dry-run summary()" >&2; exit 1; }
+bash "$HERE/scripts/dryrun-summary.sh" >/dev/null ||
+  { echo "summary() fails locally, nothing uploaded" >&2; exit 1; }
 
 echo "before: $(tunnel_state)"
 sshrun "mkdir -p $DIR/backup

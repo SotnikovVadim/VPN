@@ -34,8 +34,15 @@ src, dst = sys.argv[1], sys.argv[2]
 cols = ["down_minutes", "route_transitions", "client_up", "client_down",
         "failclose_decisions", "probe_kept", "batch_errors", "prefix_changes",
         "routes_missing_from_table", "prefixes_min", "direct_broken",
-        "ikev1_probes", "ikev1_peers",
         "blind_events", "blind_seconds", "reanchor"]
+
+# ikev1_probes / ikev1_peers were columns here until 2026-12-06, when the daily summary
+# was scoped to this project's own certificates: the volume of other people's packets is
+# not a fact about a client. Nothing is lost by dropping them from the TSV - the TSV is
+# derived, and the numbers are still in the committed daily lines, so the old series is
+# one command away:
+#   python3 -c 'import json;[print(d["day"],d.get("ikev1_probes"),d.get("ikev1_peers")) \
+#     for d in map(json.loads,open("logs/cloud.ru.events.log")) if d.get("ev")=="daily"]'
 
 # direct_broken / prefixes_min are derived here instead of read from the daily line. Two
 # reasons: the field only entered summary() on 2026-12-04, while the event lines that prove
@@ -95,9 +102,9 @@ if disagree:
 if rows:
     tot = {k: sum(d.get(k, 0) for d in rows) for k in cols}
     print("totals: down=%s min, failclose=%s, batch_errors=%s, sessions=%s, "
-          "ikev1_probes=%s, blind=%s s" % (
+          "blind=%s s" % (
               tot["down_minutes"], tot["failclose_decisions"], tot["batch_errors"],
-              tot["client_up"], tot["ikev1_probes"], tot["blind_seconds"]))
+              tot["client_up"], tot["blind_seconds"]))
 PY
 
 git -C "$HERE" status --porcelain logs/ | sed -e 's/^/  /'

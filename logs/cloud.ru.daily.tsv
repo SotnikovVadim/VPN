@@ -1,19 +1,19 @@
-day	down_minutes	route_transitions	client_up	client_down	failclose_decisions	probe_kept	batch_errors	prefix_changes	routes_missing_from_table	prefixes_min	direct_broken	ikev1_probes	ikev1_peers	blind_events	blind_seconds	reanchor	certs
-2026-11-18	0.0	0	10	10	0	0	0	0	0	-1	-1	10	7	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
-2026-11-19	0.0	0	21	22	0	0	0	0	0	-1	-1	18	11	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=21
-2026-11-20	0.0	0	16	14	0	0	0	0	0	-1	-1	21	12	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=16
-2026-11-21	0.0	0	14	15	0	0	0	0	0	-1	-1	10	10	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=14
-2026-11-22	0.0	0	10	10	0	0	0	0	0	-1	-1	16	12	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
-2026-11-23	0.0	0	10	10	0	0	0	0	0	-1	-1	7	6	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
-2026-11-24	0.0	0	6	7	0	0	0	0	0	-1	-1	15	11	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=6
-2026-11-25	0.0	0	8	10	0	0	0	0	0	-1	-1	11	7	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=8
-2026-11-26	0.0	0	6	6	0	0	0	0	0	-1	-1	13	11	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=6
-2026-11-27	0.0	0	8	7	0	0	0	0	0	-1	-1	10	6	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=8
-2026-11-28	0.0	0	15	16	0	0	0	0	0	-1	-1	15	11	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=15
-2026-11-29	0.0	0	7	8	0	0	0	0	0	-1	-1	20	15	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=7
-2026-11-30	0.0	0	10	10	0	0	0	0	0	-1	-1	15	10	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
-2026-12-01	0.0	0	21	22	0	0	0	0	0	-1	-1	11	9	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=1,VadimPhone=20
-2026-12-02	3.2	6	18	17	3	12	5	0	0	11524	0	11	9	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=3,VadimPhone=15
-2026-12-03	0.0	0	16	16	0	1	0	2	11528	1	1	82	10	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=1,VadimPhone=15
-2026-12-04	1.0	2	11	12	0	2	0	5	0	0	1	15	13	0	0	0	Elizaveta=0,Mother=1,VadimDesktop=3,VadimPhone=7
-2026-12-05	0.0	0	26	26	0	0	0	1	0	11532	0	25	16	0	0	0	Elizaveta=1,Mother=5,VadimDesktop=1,VadimPhone=19
+day	down_minutes	route_transitions	client_up	client_down	failclose_decisions	probe_kept	batch_errors	prefix_changes	routes_missing_from_table	prefixes_min	direct_broken	blind_events	blind_seconds	reanchor	certs
+2026-11-18	0.0	0	10	10	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
+2026-11-19	0.0	0	21	22	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=21
+2026-11-20	0.0	0	16	14	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=16
+2026-11-21	0.0	0	14	15	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=14
+2026-11-22	0.0	0	10	10	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
+2026-11-23	0.0	0	10	10	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
+2026-11-24	0.0	0	6	7	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=6
+2026-11-25	0.0	0	8	10	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=8
+2026-11-26	0.0	0	6	6	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=6
+2026-11-27	0.0	0	8	7	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=8
+2026-11-28	0.0	0	15	16	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=15
+2026-11-29	0.0	0	7	8	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=7
+2026-11-30	0.0	0	10	10	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=0,VadimPhone=10
+2026-12-01	0.0	0	21	22	0	0	0	0	0	-1	-1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=1,VadimPhone=20
+2026-12-02	3.2	6	18	17	3	12	5	0	0	11524	0	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=3,VadimPhone=15
+2026-12-03	0.0	0	16	16	0	1	0	2	11528	1	1	0	0	0	Elizaveta=0,Mother=0,VadimDesktop=1,VadimPhone=15
+2026-12-04	1.0	2	11	12	0	2	0	5	0	0	1	0	0	0	Elizaveta=0,Mother=1,VadimDesktop=3,VadimPhone=7
+2026-12-05	0.0	0	26	26	0	0	0	1	0	11532	0	0	0	0	Elizaveta=1,Mother=5,VadimDesktop=1,VadimPhone=19
