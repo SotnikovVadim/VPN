@@ -1,0 +1,158 @@
+2026-12-06, cloud.ru: закрыт остаточный IKEv1/L2TP/XAUTH/PSK контур (backlog 0.1)
+================================================================================
+
+Время везде UTC+3 (MSK), если не сказано иначе. Хост печатает локальное время, поэтому
+журнал читался с `--utc`; окна брать относительными (`--since "-90s"`) — см. pitfalls.
+
+Что и зачем
+-----------
+hwdsl2 оставил в /etc/ipsec.conf три IKEv1-conn (shared, l2tp-psk, xauth-psk, все
+authby=secret), wildcard PSK в /etc/ipsec.secrets (`%any %any : PSK "..."`) и
+ikev1-policy=accept, то есть pluto отвечает чужим Main Mode и согласует с незнакомцами
+алгоритмы. Через этот контур за всю историю логов не аутентифицировался никто (0
+established SA на l2tp-psk/xauth-psk), клиенты ходят только по сертификату в IKEv2.
+Аргумент к закрытию один: лишний способ аутентификации = один credential, который может
+перебирать всякий, кто увидел пакет.
+
+`conn ikev2-cp` в /etc/ipsec.d/ikev2.conf не использует `also=shared` — он самодостаточен,
+и это единственное, что делает удаление трёх блоков безопасным. Проверено grep'ом до
+правки (скрипт проверяет это как условие, а не как предположение):
+
+    $ sudo -n grep -rn "also=shared" /etc/ipsec.conf /etc/ipsec.d/
+    /etc/ipsec.conf:30:  also=shared        # conn l2tp-psk
+    /etc/ipsec.conf:43:  also=shared        # conn xauth-psk
+
+`virtual-private` не тронут: там `!192.168.43.0/24`, из которого leases берёт и ikev2-cp
+(rightaddresspool=192.168.43.10-192.168.43.250), а не только xauth.
+
+A/B: как выглядел пакет до правки и после
+-----------------------------------------
+Сшитый вручную IKEv1 Main Mode I1 (66 байт, ENCR_AES_CBC/256, flags=0x00), источник
+95.130.129.24 (домашний NAT, тот же адрес, с которого ходит VadimPhone):
+
+    $ python3 temp/ike-probe.py
+    IKEv1 Main Mode I1 (66 байт) -> 192.144.14.239:500
+    ОТВЕТА НЕТ (6 c ожидания)                      # и до, и после — см. ниже
+
+До правки, 19:18:28Z:
+
+    pluto[128060]: packet from 95.130.129.24:10305: initial Main Mode message received
+        but no connection has been authorized with authby=none and xauth=no
+
+После правки, 19:26:19Z (пакет тот же):
+
+    pluto[943585]: packet from 95.130.129.24:9228: ignoring IKEv1 packet as global
+        policy is set to silently drop all IKEv1 packets
+
+Пакетного ответа нет в обоих случаях: pluto не отвечает на синтетический I1 и при accept
+(нет подходящего conn с authby=none), поэтому «ответил/не ответил» ничего не измеряет.
+Мера — строка журнала: до правки пакет разбирается, после — отбрасывается до разбора.
+Записано в pitfalls, чтобы следующий A/B не строился на молчании.
+
+Фон по IKEv1-пробам за сутки (для сравнения «стало тихо» vs «просто нет сканеров»):
+строки Main Mode/«no connection has been authorized» по часам 2026-12-06 — 8,1,1,5,4,6,4 …
+то есть в окне 16:24–19:24Z их было 0 даже до правки. несколько минут тишины после
+рестарта — не доказательство, доказательство ровно то, что пакет перестал разбираться.
+
+Что изменилось на хосте
+-----------------------
+    /etc/ipsec.conf      ikev1-policy=accept -> drop; блоки conn shared / l2tp-psk /
+                         xauth-psk удалены (45 строк -> 8)
+    /etc/ipsec.secrets   строка %any %any : PSK закомментирована с пометкой
+                         "# retired 2026-12-06 by apply-ikev1-policy.sh, see backlog 0.1"
+                         (значение осталось в файле и в бэкапе, наружу не печаталось)
+    xl2tpd               disabled + stopped ( Listening on 0.0.0.0:1701 -> 0 listeners)
+    /etc/ipsec.d/ikev2.conf  не тронут
+
+Бэкапы: /opt/vpn-chain/backup/ipsec.conf.20261206T222434, ipsec.secrets.20261206T222434
+(dir 700, наружу не копировались). Откат: `ssh cloud.ru 'sudo -n bash -s rollback' <
+scripts/apply-ikev1-policy.sh`.
+
+Состояние до и после (из `ipsec status` / `listall` / `briefstatus`)
+-------------------------------------------------------------------
+    до:   policy=accept  conns=[ikev2-cp l2tp-psk xauth-psk]  ikev1 conns=[l2tp-psk xauth-psk]
+          wildcard PSK=1  IPsec SAs: total(2)  xl2tpd: active
+    после: policy=drop   conns=[ikev2-cp]                    ikev1 conns=[none]
+          wildcard PSK=0  IPsec SAs: total(1)  xl2tpd: inactive, enabled=disabled
+
+Клиенты после рестарта
+----------------------
+    22:24:35  VadimPhone  (95.130.129.24)  переподключился сам, ~1 с после старта pluto
+              responder established IKE SA; authenticated peer certificate 'CN=VadimPhone'
+    Elizaveta (31.173.85.222, MegaFon CGN) переподключения нет: в 22:24:35 её устройство
+              прислало INFORMATIONAL в уже мёртвый SA («has no corresponding IKE SA;
+              message dropped») и не начало IKE_AUTH заново. Последний её IKE SA был
+              21:39:54; за следующие 25 минут наблюдения (фоновый `journalctl -f`) — ни
+              одной строки с её именем, то есть телефон не пытался переподключиться. Это
+              поведение клиента (переподключение по трафику), а не следствие правки:
+              IKEv2-контур не менялся, и тем же conn'ом VadimPhone аутентифицировался дважды
+              (22:24:35 и 22:30:00). Проверить на её устройстве: выключить и включить профиль.
+    Mother  — до рестарта уже была вне туннеля (22:00), не проверялась.
+    VadimDesktop — сессий не было.
+
+Проверка цепочки после правки
+-----------------------------
+    $ ssh cloud.ru 'sudo -n bash -s' < scripts/verify.sh
+      PASS  conn ikev2-cp loaded in pluto (56 lines)
+      PASS  no conns rejected since ipsec started
+      PASS  primary resolver 77.88.8.8 is reachable directly
+      PASS  chat.qwen.ai / auth.qwen.ai / api.qwen.ai / maas -> direct (8 адресов)
+      PASS  foreign traffic exits in Finland: {"countryCode":"FI","query":"2.29.96.88"}
+      PASS  linkedin.com via tunnel -> HTTP 200
+      PASS  yandex.ru stayed direct (wg0 delta 192 B)
+      48 passed, 0 failed
+
+Два дефекта, которые нашлись на этом прогоне (не в конфиге, а в инструменте)
+---------------------------------------------------------------------------
+1. Режим вызывался как `RESTART=0 ssh cloud.ru 'sudo -n bash -s' < script`. ssh не
+   пробрасывает переменные окружения, удалённая сторона взяла дефолт RESTART=1, и скрипт
+   применил изменение с рестартом там, где планировалась только проверка. Рестарт попал на
+   22:24, когда в туннеле были два клиента; VadimPhone reconnect'нулся сам, у Elizaveta SA
+   до сих пор не поднят. Скрипт переписан: режим — первый аргумент (`bash -s check|stage|
+   apply|rollback`), добавлен idempotence-guard (повторный `apply` не рестартует, если
+   ничего не изменилось), в шапке — текст про ssh-окружение.
+2. `systemctl disable --now xl2tpd` на sysv-юните не остановил демон: порт 1701 остался
+   слушаться. Остановлен явно, скрипт теперь делает stop и печатает число listener'ов.
+
+Наблюдатель
+-----------
+`ikev1_probes` в logs/cloud.ru.daily.tsv считается по строкам `sent IKE_SA_INIT response`
+/ `larval unsecured IKE SA responder` (cloud/events.sh:239) — это IKEv2-половина, ряд не
+сломается и останется сравним с прошлыми 14 сутками. Но IKEv1-пробы после правки перестали
+попадать в какой-либо счётчик: единственный их след — новая строка `ignoring IKEv1 packet
+as global policy ...`, которую коллектор не знает. Поле не трогали, чтобы не менять смысл
+ряда; решение о новом поле не принято.
+
+После починки атрибуции CN (тот же день) сборщик показал 670 строк и 18 суток, а обе
+фантомные записи `cn=IKEv2` остались только до выкладки фикса:
+
+    {"ts":"2026-12-06T13:17:54Z","ev":"client_up","cn":"IKEv2","peer":"31.173.85.205","sa":"403"}
+    {"ts":"2026-12-06T14:56:50Z","ev":"client_down","cn":"IKEv2","peer":"31.173.85.205","sa":"403"}
+
+Сессии, начатые после рестарта, подписаны правильно:
+
+    {"ts":"2026-12-06T19:24:35Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"1"}
+    {"ts":"2026-12-06T19:30:00Z","ev":"client_up","cn":"VadimPhone","peer":"95.130.129.24","sa":"3"}
+
+Итог прогона сборщика: 670 строк за 18 суток, за всё это же время sessions=233,
+ikev1_probes=325, down=4,2 мин, blind=0 — это суммы по архиву, а не за сегодня (за сегодня
+по журналу: 24 поднятых IKE SA — VadimPhone 9, Elizaveta 8, Mother 4, VadimDesktop 3, см.
+`temp/userstats.py` за этот день).
+
+Не сделано намеренно
+--------------------
+* Зеркало `/etc/ipsec.conf` в репозиторий (`cloud/ipsec.conf`) не клалось: файл остаётся
+  чужим для проекта, а единственный источник правды про него — сам хост плюс бэкап в
+  `/opt/vpn-chain/backup`. Дифф зафиксирован в этом логе и строится скриптом из живого
+  файла, поэтому ручная правка на хосте не будет молча перезаписана копией из git.
+* `/opt/vpn-chain/events.new.sh` (root, 2026-12-04 21:44) на хосте остался от прошлой
+  выкладки; он новее-или-старее рабочего неясно и он НЕ удалён — чужой файл, удаление
+  за пользователем.
+
+
+Файлы
+-----
+scripts/apply-ikev1-policy.sh  (новый, этот прогон переписан дважды)
+temp/ike-probe.py              (A/B-зонд; результат меряется журналом, не ответом)
+docs/notes/pitfalls.md         (3 строки: ssh-окружение, sysv disable --now, зонд как контроль)
+docs/notes/backlog.md          (0.1 закрыт)
